@@ -14,9 +14,9 @@
 
 | 下载文件 | 说明 |
 | --- | --- |
-| `GhostTV_*_x64-setup.exe` | **安装版（推荐）** — 自动创建开始菜单快捷方式并注册 `ghosttv://` 协议。 |
-| `GhostTV_*_x64_portable.exe` | **绿色免安装便携版** — 单文件即开即用，首次启动自动注册 `ghosttv://` 协议。 |
-| `GhostTV_*_browser-extension.zip` | **Edge / Chrome 一键摸鱼扩展** — 浏览器视频一键发送到 GhostTV（[3 步加载指南](./extensions/browser-companion/README.md)）。 |
+| `GhostTV_*_x64-setup.exe` | **安装版（推荐）** — 自动创建开始菜单快捷方式、注册 `ghosttv://` 协议，并内置浏览器插件一键安装器。 |
+| `GhostTV_*_x64_portable.exe` | **绿色免安装便携版** — 单文件即开即用，首次启动自动注册 `ghosttv://` 并内置浏览器扩展源码。 |
+| `GhostTV_*_browser-extension.zip` | **Edge / Chrome 一键摸鱼扩展**（可选独立压缩包）— 安装版与便携版均已内置，无需单独下载（[加载指南](./extensions/browser-companion/README.md)）。 |
 
 > **提示**：每个版本均附带 `SHA256SUMS.txt` 可用于校验文件完整性。
 
@@ -37,9 +37,10 @@
 
 刷到想看的视频，3 种方式零门槛一键丢进 GhostTV 悬浮穿透播放（支持自动同步当前播放秒数）：
 
-1. **Edge / Chrome 一键摸鱼扩展**（下载 `browser-extension.zip` 或加载 [extensions/browser-companion/](./extensions/browser-companion/)）：
-   - 在 **B站 / YouTube / Twitch** 播放页右上角自动注入半透明 `👻 摸鱼` 胶囊按钮（Shadow DOM 样式隔离、兼容 SPA 切页），点一下自动暂停原视频、同步当前进度并以穿透模式唤起 GhostTV。
-   - 点击扩展图标可切换「一键穿透播放 / 悬浮窗口播放（带顶栏）」及“发送后自动暂停原视频”开关；任意网页、视频或链接上也支持右键 **「用 GhostTV 悬浮播放」**。
+1. **软件内置 Edge / Chrome 一键摸鱼扩展**（免下载 zip，安装版与单文件便携版均已直接内嵌）：
+   - 在 GhostTV **首页** 或 **设置抽屉 → 一键摸鱼 · 浏览器直连** 点击 **「一键安装 Edge 插件」** / **「安装 Chrome 插件」**，程序会自动释放扩展至 `%LOCALAPPDATA%\GhostTV\browser-extension\`、复制路径到剪贴板并拉起 `edge://extensions`（或 `chrome://extensions`），只需打开 **「开发人员模式」→「加载解压缩的扩展」→ `Ctrl+V` 回车** 即可完成安装。
+   - 在 **B站 / YouTube / Twitch** 播放页右上角自动注入半透明 `👻 摸鱼` 胶囊按钮（Shadow DOM 隔离、兼容 SPA 切页），并提供暗黑玻璃弹窗与右键菜单 **「用 GhostTV 悬浮播放」**。
+   - **本地环回免弹窗直连 & 安全 Session 同步**：弹窗默认开启「同步当前站点登录态（免重新登录/保原画）」。插件通过浏览器官方 `chrome.cookies` API 仅读取当前视频站白名单域名（`.bilibili.com` / `.youtube.com` / `.twitch.tv`，严禁读取 `.google.com` 或硬盘 Cookie 数据库），经本机 `http://127.0.0.1:17892/handoff`（写专用、严格校验扩展 `Origin`）直写 WebView2 原生 `CookieManager` 并秒切续播，**彻底消灭 Edge「是否打开 GhostTV？」系统弹窗**。若 GhostTV 尚未运行，会自动回退 `ghosttv://` 冷启动并在就绪后轮询 `/health` 补发一次登录态同步。
 2. **免安装书签脚本（Bookmarklet）**：在 GhostTV **设置抽屉** 中获取一行书签脚本并拖到浏览器书签栏，无需安装扩展，任意浏览器点一下即可发送当前视频。
 3. **剪贴板全局热键（`Alt + Shift + V`）**：复制任意 B站 / YouTube / Twitch 或视频网址，无论在桌面还是游戏内按下 `Alt + Shift + V` 即可立即加载播放。
 
@@ -85,6 +86,7 @@ GhostTV 在单个无边框系统窗口中维护两个**非重叠**子 Webview：
 - `chrome`：仅加载本地应用界面（`index.html`），拥有调用 GhostTV 控制命令的权限。
 - `stage`：加载外部视频站点（B站 / YouTube / Twitch）或本地首页（`player.html`）。**远端视频页面永远无法调用 Tauri 特权 IPC**，Rust 仅通过单向 `eval` 向注入桥发送播放控制指令。
 - 在 Windows 上，两个 Webview 共用**同一套 WebView2 环境**（复用同一组 Browser/GPU/Network 进程并配置轻量化缓存与 V8 堆上限，同时保留独立的渲染进程以维持安全隔离）；40px `chrome` 顶栏默认启用低内存目标级别，穿透锁定隐藏顶栏或老板键/托盘隐藏窗口时自动挂起闲置渲染进程（`TrySuspend`），解锁或唤回时立即恢复（`Resume`）。
+- 浏览器扩展本地交接服务仅绑定回环地址 `127.0.0.1:17892`，仅接受 `chrome-extension://` / `extension://` 来源并拒绝普通网页与 DNS 重绑定请求；所有 Cookie 经 `ghost-core` 按目标视频域白名单校验后直写 WebView2 原生 `CookieManager`，无任何 GET 读取接口，绝不读取/解密硬盘浏览器数据库，也绝不将 Cookie 写入日志、`config.json` 或 `ghosttv://` 链接。
 
 ## 本地开发与构建
 
