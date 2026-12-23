@@ -42,6 +42,20 @@ const EMBEDDED_EXTENSION_FILES: &[(&str, &[u8])] = &[
         )),
     ),
     (
+        "lib/pairing.js",
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../extensions/browser-companion/lib/pairing.js"
+        )),
+    ),
+    (
+        "lib/handoff.js",
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../extensions/browser-companion/lib/handoff.js"
+        )),
+    ),
+    (
         "content.js",
         include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -164,7 +178,8 @@ pub fn install_browser_extension_impl(
                     if clipboard_copied {
                         "未检测到 Microsoft Edge，已自动打开插件目录并复制路径，请在浏览器扩展页加载。".to_string()
                     } else {
-                        "未检测到 Microsoft Edge，已自动打开插件目录，请在浏览器扩展页手动加载。".to_string()
+                        "未检测到 Microsoft Edge，已自动打开插件目录，请在浏览器扩展页手动加载。"
+                            .to_string()
                     },
                 )
             }
@@ -184,7 +199,8 @@ pub fn install_browser_extension_impl(
                     if clipboard_copied {
                         "未检测到 Google Chrome，已自动打开插件目录并复制路径，请在浏览器扩展页加载。".to_string()
                     } else {
-                        "未检测到 Google Chrome，已自动打开插件目录，请在浏览器扩展页手动加载。".to_string()
+                        "未检测到 Google Chrome，已自动打开插件目录，请在浏览器扩展页手动加载。"
+                            .to_string()
                     },
                 )
             }
@@ -192,9 +208,13 @@ pub fn install_browser_extension_impl(
         BrowserTarget::OpenFolder => {
             let opened = open_directory(&install_dir);
             let msg = match (opened, clipboard_copied) {
-                (true, true) => "已更新插件与配对凭证、打开目录并复制路径，可直接粘贴加载。".to_string(),
+                (true, true) => {
+                    "已更新插件与配对凭证、打开目录并复制路径，可直接粘贴加载。".to_string()
+                }
                 (true, false) => "已更新插件与配对凭证并打开目录。".to_string(),
-                (false, true) => "已更新插件与配对凭证并复制路径，请手动在文件管理器中打开。".to_string(),
+                (false, true) => {
+                    "已更新插件与配对凭证并复制路径，请手动在文件管理器中打开。".to_string()
+                }
                 (false, false) => "插件文件与配对凭证已更新到固定目录。".to_string(),
             };
             (opened, msg)
@@ -246,10 +266,27 @@ fn resolve_extension_dir(app: &AppHandle) -> PathBuf {
         .join("browser-extension")
 }
 
+fn resolve_embedded_dest(target_dir: &Path, rel_path: &str) -> std::io::Result<PathBuf> {
+    let rel = Path::new(rel_path);
+    if rel_path.is_empty()
+        || rel_path.contains('\\')
+        || rel.is_absolute()
+        || !rel
+            .components()
+            .all(|component| matches!(component, std::path::Component::Normal(_)))
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "invalid embedded extension relative path",
+        ));
+    }
+    Ok(target_dir.join(rel))
+}
+
 fn extract_embedded_extension(target_dir: &Path) -> std::io::Result<()> {
     fs::create_dir_all(target_dir)?;
     for (rel_path, contents) in EMBEDDED_EXTENSION_FILES {
-        let dest = target_dir.join(rel_path);
+        let dest = resolve_embedded_dest(target_dir, rel_path)?;
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -345,12 +382,11 @@ fn query_app_paths_registry(exe_name: &str) -> Option<PathBuf> {
         RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
     };
 
-    let subkey: Vec<u16> = format!(
-        r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe_name}"
-    )
-    .encode_utf16()
-    .chain(std::iter::once(0))
-    .collect();
+    let subkey: Vec<u16> =
+        format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe_name}")
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
     let flags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ;
 
     for hive in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
@@ -492,7 +528,10 @@ mod tests {
     #[test]
     fn parses_supported_targets_and_formats_store_url() {
         assert_eq!(BrowserTarget::parse("edge"), Some(BrowserTarget::Edge));
-        assert_eq!(BrowserTarget::parse(" Chrome "), Some(BrowserTarget::Chrome));
+        assert_eq!(
+            BrowserTarget::parse(" Chrome "),
+            Some(BrowserTarget::Chrome)
+        );
         assert_eq!(
             BrowserTarget::parse("OPEN_FOLDER"),
             Some(BrowserTarget::OpenFolder)
@@ -503,7 +542,51 @@ mod tests {
             "https://microsoftedge.microsoft.com/addons/detail/abc123"
         );
         assert_eq!(edge_target_url(), "edge://extensions");
-        assert_eq!(EMBEDDED_EXTENSION_FILES.len(), 9);
+        assert_eq!(EMBEDDED_EXTENSION_FILES.len(), 11);
+    }
+
+    #[test]
+    fn extracts_embedded_modules_and_rejects_path_traversal() {
+        assert!(EMBEDDED_EXTENSION_FILES
+            .iter()
+            .any(|(path, _)| *path == "lib/pairing.js"));
+        assert!(EMBEDDED_EXTENSION_FILES
+            .iter()
+            .any(|(path, _)| *path == "lib/handoff.js"));
+        assert!(EMBEDDED_EXTENSION_FILES
+            .iter()
+            .any(|(path, _)| *path == "content.js"));
+
+        let base = Path::new("/tmp/ghosttv-ext");
+        assert!(resolve_embedded_dest(base, "../evil.js").is_err());
+        assert!(resolve_embedded_dest(base, "lib/../evil.js").is_err());
+        assert!(resolve_embedded_dest(base, "lib/./pairing.js").is_err());
+        assert!(resolve_embedded_dest(base, "/abs/path.js").is_err());
+        assert!(resolve_embedded_dest(base, r"lib\pairing.js").is_err());
+        assert!(resolve_embedded_dest(base, "").is_err());
+        assert_eq!(
+            resolve_embedded_dest(base, "lib/pairing.js").ok(),
+            Some(base.join("lib/pairing.js"))
+        );
+
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "ghosttv-ext-extract-{}-{nonce}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp_dir);
+        extract_embedded_extension(&tmp_dir).expect("extract should succeed");
+        assert!(tmp_dir.join("lib").join("pairing.js").is_file());
+        assert!(tmp_dir.join("lib").join("handoff.js").is_file());
+        assert!(tmp_dir.join("content.js").is_file());
+        for (rel_path, expected) in EMBEDDED_EXTENSION_FILES {
+            let written = fs::read(tmp_dir.join(rel_path)).expect("extracted file should exist");
+            assert_eq!(written.as_slice(), *expected);
+        }
+        let _ = fs::remove_dir_all(&tmp_dir);
     }
 
     #[test]
