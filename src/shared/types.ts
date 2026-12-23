@@ -49,6 +49,16 @@ export type StageMediaAction =
   | "reload"
   | "back";
 
+export type BrowserExtensionTarget = "edge" | "chrome" | "open_folder";
+
+export interface ExtensionInstallResult {
+  dir: string;
+  browser: BrowserExtensionTarget;
+  launched: boolean;
+  clipboardCopied: boolean;
+  message: string;
+}
+
 export const DEFAULT_APP_STATE: AppStateSnapshot = {
   currentUrl: "ghosttv://home",
   lastUrl: "ghosttv://home",

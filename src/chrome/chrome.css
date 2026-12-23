@@ -384,6 +384,28 @@ input[type="range"] {
   background: rgba(255, 255, 255, 0.08);
 }
 
+.secondary-btn.copied {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+}
+
+.secondary-btn:disabled,
+.primary-action-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.install-status-box {
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  font-size: 11px;
+  line-height: 1.45;
+  color: #6ee7b7;
+}
+
 .primary-action-btn {
   padding: 5px 11px;
   border-radius: 7px;

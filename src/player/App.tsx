@@ -12,17 +12,24 @@ import {
   Film,
   Ghost,
   Play,
+  Puzzle,
   Upload,
 } from "lucide-react";
 import { SITE_ADAPTERS, resolveNavigationInput } from "../adapters/registry";
 import {
   fetchAppState,
   formatClipboardError,
+  formatExtensionInstallError,
+  installBrowserExtension,
   navigateStage,
   playFromClipboard,
   subscribeAppState,
 } from "../shared/tauri";
-import { DEFAULT_APP_STATE, type AppStateSnapshot } from "../shared/types";
+import {
+  DEFAULT_APP_STATE,
+  type AppStateSnapshot,
+  type BrowserExtensionTarget,
+} from "../shared/types";
 import "./player.css";
 
 interface LocalMedia {
@@ -40,6 +47,9 @@ export function PlayerApp() {
   const [state, setState] = useState<AppStateSnapshot>(DEFAULT_APP_STATE);
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [extensionStatus, setExtensionStatus] = useState<string | null>(null);
+  const [installingBrowser, setInstallingBrowser] =
+    useState<BrowserExtensionTarget | null>(null);
   const [dragging, setDragging] = useState(false);
   const [localMedia, setLocalMedia] = useState<LocalMedia | null>(null);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -123,6 +133,20 @@ export function PlayerApp() {
       setState(next);
     } catch (err) {
       setError(formatClipboardError(err));
+    }
+  }
+
+  async function handleInstallExtension(browser: BrowserExtensionTarget) {
+    setError(null);
+    setExtensionStatus(null);
+    setInstallingBrowser(browser);
+    try {
+      const result = await installBrowserExtension(browser);
+      setExtensionStatus(result.message);
+    } catch (err) {
+      setError(formatExtensionInstallError(err));
+    } finally {
+      setInstallingBrowser(null);
     }
   }
 
@@ -282,6 +306,37 @@ export function PlayerApp() {
             </div>
           </div>
         </button>
+      </div>
+
+      <div className="companion-bar">
+        <div className="companion-copy">
+          <span className="companion-title">
+            <Puzzle size={13} />
+            内置浏览器插件 · 一键摸鱼免弹窗直连
+          </span>
+          <span className="companion-sub">
+            {extensionStatus ??
+              "自动复制目录并拉起扩展页：开启「开发人员模式」→「加载解压缩的扩展」→ Ctrl+V 回车"}
+          </span>
+        </div>
+        <div className="companion-actions">
+          <button
+            type="button"
+            className="companion-btn primary"
+            disabled={installingBrowser !== null}
+            onClick={() => void handleInstallExtension("edge")}
+          >
+            {installingBrowser === "edge" ? "准备中..." : "一键安装 Edge 插件"}
+          </button>
+          <button
+            type="button"
+            className="companion-btn"
+            disabled={installingBrowser !== null}
+            onClick={() => void handleInstallExtension("chrome")}
+          >
+            {installingBrowser === "chrome" ? "准备中..." : "Chrome"}
+          </button>
+        </div>
       </div>
 
       <div className="hotkey-strip">

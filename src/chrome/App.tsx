@@ -11,8 +11,10 @@ import {
   Check,
   ClipboardPaste,
   EyeOff,
+  FolderOpen,
   Ghost,
   Home,
+  Puzzle,
   RotateCw,
   ShieldCheck,
   SlidersHorizontal,
@@ -28,7 +30,9 @@ import {
 import {
   fetchAppState,
   formatClipboardError,
+  formatExtensionInstallError,
   hideWindow,
+  installBrowserExtension,
   navigateStage,
   playFromClipboard,
   quitApp,
@@ -40,7 +44,11 @@ import {
   triggerStageAction,
   updateSettings,
 } from "../shared/tauri";
-import { DEFAULT_APP_STATE, type AppStateSnapshot } from "../shared/types";
+import {
+  DEFAULT_APP_STATE,
+  type AppStateSnapshot,
+  type BrowserExtensionTarget,
+} from "../shared/types";
 import "./chrome.css";
 
 export function ChromeApp() {
@@ -49,6 +57,9 @@ export function ChromeApp() {
   const [editingUrl, setEditingUrl] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [bookmarkletCopied, setBookmarkletCopied] = useState(false);
+  const [extensionStatus, setExtensionStatus] = useState<string | null>(null);
+  const [installingBrowser, setInstallingBrowser] =
+    useState<BrowserExtensionTarget | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -173,6 +184,20 @@ export function ChromeApp() {
       setState(next);
     } catch (err) {
       setNotice(formatClipboardError(err));
+    }
+  }
+
+  async function handleInstallExtension(browser: BrowserExtensionTarget) {
+    setNotice(null);
+    setExtensionStatus(null);
+    setInstallingBrowser(browser);
+    try {
+      const result = await installBrowserExtension(browser);
+      setExtensionStatus(result.message);
+    } catch (err) {
+      setNotice(formatExtensionInstallError(err));
+    } finally {
+      setInstallingBrowser(null);
     }
   }
 
@@ -501,18 +526,59 @@ export function ChromeApp() {
             <div className="drawer-actions">
               <button
                 type="button"
-                className={`primary-action-btn ${bookmarkletCopied ? "copied" : ""}`}
+                className="primary-action-btn"
+                disabled={installingBrowser !== null}
+                onClick={() => void handleInstallExtension("edge")}
+              >
+                <Puzzle size={13} />
+                {installingBrowser === "edge"
+                  ? "正在准备..."
+                  : "一键安装 Edge 插件"}
+              </button>
+              <button
+                type="button"
+                className="secondary-btn"
+                disabled={installingBrowser !== null}
+                onClick={() => void handleInstallExtension("chrome")}
+              >
+                <Puzzle size={13} />
+                {installingBrowser === "chrome"
+                  ? "正在准备..."
+                  : "安装 Chrome 插件"}
+              </button>
+              <button
+                type="button"
+                className="secondary-btn"
+                disabled={installingBrowser !== null}
+                onClick={() => void handleInstallExtension("open_folder")}
+              >
+                <FolderOpen size={13} />
+                打开插件目录
+              </button>
+            </div>
+            {extensionStatus && (
+              <div className="install-status-box">{extensionStatus}</div>
+            )}
+            <p className="quick-connect-tip">
+              ① 点击上方按钮自动释放内置插件、复制目录并拉起浏览器扩展页 → ②
+              打开「开发人员模式」→「加载解压缩的扩展」→ Ctrl+V
+              回车（支持免弹窗直连与当前站点登录态同步）。
+            </p>
+            <div className="drawer-actions">
+              <button
+                type="button"
+                className={`secondary-btn ${bookmarkletCopied ? "copied" : ""}`}
                 onClick={() => void handleCopyBookmarklet()}
               >
                 {bookmarkletCopied ? (
                   <>
                     <Check size={13} />
-                    已复制 ✓
+                    已复制书签代码 ✓
                   </>
                 ) : (
                   <>
                     <Bookmark size={13} />
-                    复制一键摸鱼书签代码
+                    免安装书签脚本 (Bookmarklet)
                   </>
                 )}
               </button>
@@ -525,10 +591,6 @@ export function ChromeApp() {
                 直接播剪贴板链接 ({state.hotkeys.playClipboard})
               </button>
             </div>
-            <p className="quick-connect-tip">
-              在 Edge/Chrome 新建书签粘贴为网址；刷 B站/YouTube
-              时点一下自动暂停原网页并在 GhostTV 续播
-            </p>
           </section>
 
           <section className="panel">

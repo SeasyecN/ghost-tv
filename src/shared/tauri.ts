@@ -4,6 +4,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   DEFAULT_APP_STATE,
   type AppStateSnapshot,
+  type BrowserExtensionTarget,
+  type ExtensionInstallResult,
   type SettingsPatch,
   type StageMediaAction,
 } from "./types";
@@ -80,6 +82,37 @@ export async function updateSettings(
     return { ...DEFAULT_APP_STATE, ...patch };
   }
   return invoke<AppStateSnapshot>("update_settings", { patch });
+}
+
+export async function installBrowserExtension(
+  browser: BrowserExtensionTarget,
+): Promise<ExtensionInstallResult> {
+  if (!isTauriRuntime()) {
+    return {
+      dir: "",
+      browser,
+      launched: false,
+      clipboardCopied: false,
+      message: "请在 GhostTV 桌面客户端中使用一键安装浏览器插件。",
+    };
+  }
+  return invoke<ExtensionInstallResult>("install_browser_extension", {
+    browser,
+  });
+}
+
+export function formatExtensionInstallError(err: unknown): string {
+  const raw =
+    typeof err === "string"
+      ? err.trim()
+      : err instanceof Error
+        ? err.message.trim()
+        : "";
+
+  if (raw && HAS_CJK_PATTERN.test(raw) && !INTERNAL_ERROR_PATTERN.test(raw)) {
+    return raw;
+  }
+  return "准备浏览器插件文件失败，请稍后重试。";
 }
 
 export async function triggerStageAction(
