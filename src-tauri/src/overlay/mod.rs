@@ -140,10 +140,7 @@ impl Drop for OverlayEngine {
 
 #[cfg(windows)]
 fn extract_native_handle(window: &Window) -> Option<NativeWindowHandle> {
-    window
-        .hwnd()
-        .ok()
-        .map(|hwnd| NativeWindowHandle::from_raw_ptr(hwnd.0 as *mut std::ffi::c_void))
+    window.hwnd().ok().map(|hwnd| NativeWindowHandle::from_raw_ptr(hwnd.0))
 }
 
 #[cfg(not(windows))]

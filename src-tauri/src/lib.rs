@@ -730,7 +730,7 @@ pub fn run() {
 
                 if matches!(payload.event(), PageLoadEvent::Finished) {
                     let flag = if pure_mode { "true" } else { "false" };
-                    let _ = webview.eval(&format!(
+                    let _ = webview.eval(format!(
                         "window.__GHOST_TV_PURE_PREF__ = {flag}; if (window.__GHOST_TV__) {{ window.__GHOST_TV__.setPureMode({flag}, true); }}"
                     ));
                     emit_state(&app_for_page_load);
