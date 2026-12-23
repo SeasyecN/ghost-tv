@@ -208,17 +208,17 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             }
             schedule_geometry_settle(&app_for_events, true);
         }
-        WindowEvent::CloseRequested { api, .. } => {
+        WindowEvent::CloseRequested { api, .. }
             if app_for_events.try_state::<AppState>().is_some_and(|s| {
                 s.runtime
                     .lock()
                     .expect("runtime lock")
                     .config
                     .minimize_to_tray
-            }) {
-                api.prevent_close();
-                hide_main_window(&app_for_events);
-            }
+            }) =>
+        {
+            api.prevent_close();
+            hide_main_window(&app_for_events);
         }
         _ => {}
     });

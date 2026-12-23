@@ -9,7 +9,8 @@ pub const DISPATCH_TIMEOUT: Duration = Duration::from_millis(2_500);
 
 /// Checks whether two HTTP(S) URLs refer to the same document ignoring `#fragment`,
 /// so WebView2 can call `Reload()` instead of a no-op fragment navigation after cookie injection.
-pub fn is_same_navigation_url(current: &str, target: &str) -> bool {
+#[cfg(any(windows, test))]
+pub(super) fn is_same_navigation_url(current: &str, target: &str) -> bool {
     fn strip_frag(u: &str) -> &str {
         u.split('#').next().unwrap_or(u)
     }

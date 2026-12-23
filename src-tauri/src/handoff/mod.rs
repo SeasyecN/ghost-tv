@@ -27,8 +27,7 @@ use ghost_core::session::ValidatedHandoff;
 use tauri::AppHandle;
 
 #[cfg(windows)]
-pub use cookies::DISPATCH_TIMEOUT;
-pub use cookies::{enqueue_cookies_and_navigate, is_same_navigation_url};
+pub use cookies::{enqueue_cookies_and_navigate, DISPATCH_TIMEOUT};
 pub use pairing::{
     load_or_create_pairing_token, regenerate_pairing_token, write_extension_pairing_file,
     HandoffAuth,
@@ -70,6 +69,7 @@ where
 
 #[cfg(test)]
 mod tests {
+    use super::cookies::is_same_navigation_url;
     use super::http::{handle_connection, TOTAL_REQUEST_DEADLINE};
     use super::*;
     use ghost_core::session::{compute_handoff_challenge_proof, is_valid_handoff_token};

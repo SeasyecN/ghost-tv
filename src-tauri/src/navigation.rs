@@ -522,7 +522,10 @@ pub(crate) fn handle_hotkey(app: &AppHandle, action: HotkeyAction) {
     }
 }
 
-pub(crate) fn handle_stage_new_window(app: &AppHandle, url: Url) -> NewWindowResponse {
+pub(crate) fn handle_stage_new_window(
+    app: &AppHandle,
+    url: Url,
+) -> NewWindowResponse<tauri::Wry> {
     let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
     if OAUTH_HOSTS.iter().any(|h| *h == host) {
         return NewWindowResponse::Allow;
