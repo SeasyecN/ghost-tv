@@ -1,3 +1,4 @@
+mod handoff;
 mod hotkeys;
 mod overlay;
 mod protocol;
@@ -479,6 +480,99 @@ fn apply_deep_link(
     }
 
     Ok(state.snapshot())
+}
+
+fn apply_handoff(
+    app: &AppHandle,
+    handoff: ghost_core::session::ValidatedHandoff,
+) -> Result<handoff::HandoffOutcome, String> {
+    let parsed = Url::parse(&handoff.url)
+        .map_err(|_| "Please enter a valid http:// or https:// address.".to_string())?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err("Only HTTP and HTTPS video links are supported.".into());
+    }
+
+    let cookies_rejected = handoff.cookies_rejected;
+    let url_str = parsed.to_string();
+    let req = DeepLinkRequest {
+        url: url_str.clone(),
+        start_seconds: handoff.start_seconds,
+        auto_ghost: handoff.auto_ghost,
+    };
+
+    #[cfg(windows)]
+    if !handoff.cookies.is_empty() {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Result<usize, String>>(1);
+        let tx_err = tx.clone();
+        let handle = app.clone();
+        let cookies = handoff.cookies;
+        let run_res = app.run_on_main_thread(move || {
+            show_main_window(&handle, false);
+
+            let Some(stage) = handle.get_webview(STAGE_WEBVIEW_LABEL) else {
+                let _ = tx.send(Err("Stage webview unavailable.".into()));
+                return;
+            };
+
+            let state = handle.state::<AppState>();
+            {
+                let mut rt = state.runtime.lock().expect("runtime lock");
+                rt.visible = true;
+                rt.current_url = url_str.clone();
+                rt.config.last_url = url_str.clone();
+                rt.is_local_stage = false;
+                rt.drawer_open = false;
+                rt.pending_seek = req.start_seconds;
+            }
+            state.save_config();
+
+            handoff::enqueue_cookies_and_navigate(&stage, url_str, cookies, tx);
+
+            if req.auto_ghost {
+                apply_click_through(&handle, true);
+            } else {
+                if let Some(window) = handle.get_window(MAIN_WINDOW_LABEL) {
+                    state.overlay.update_control(&window, state.overlay_control());
+                }
+                sync_dual_webview_layout(&handle);
+                emit_state(&handle);
+            }
+        });
+
+        if run_res.is_err() {
+            let _ = tx_err.send(Err("Failed to dispatch handoff.".into()));
+        }
+
+        let applied = rx
+            .recv_timeout(handoff::DISPATCH_TIMEOUT)
+            .map_err(|_| "Timed out waiting for WebView2 handoff.".to_string())??;
+
+        return Ok(handoff::HandoffOutcome {
+            cookies_applied: applied,
+            cookies_rejected,
+        });
+    }
+
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
+    let handle = app.clone();
+    #[cfg(not(windows))]
+    let skipped = handoff.cookies.len();
+    #[cfg(windows)]
+    let skipped = 0usize;
+
+    app.run_on_main_thread(move || {
+        let res = apply_deep_link(&handle, req, None).map(|_| ());
+        let _ = tx.send(res);
+    })
+    .map_err(|_| "Failed to dispatch handoff.".to_string())?;
+
+    rx.recv_timeout(Duration::from_millis(2_500))
+        .map_err(|_| "Timed out waiting for handoff.".to_string())??;
+
+    Ok(handoff::HandoffOutcome {
+        cookies_applied: 0,
+        cookies_rejected: cookies_rejected + skipped,
+    })
 }
 
 fn open_from_clipboard(app: &AppHandle) -> Result<AppStateSnapshot, String> {
@@ -1106,6 +1200,8 @@ pub fn run() {
             });
 
             setup_tray(app)?;
+
+            handoff::start_handoff_server(app.handle().clone(), apply_handoff);
 
             if initial_auto_ghost {
                 apply_click_through(app.handle(), true);
