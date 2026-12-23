@@ -13,6 +13,16 @@
 - [x] Windows `windows-latest` CI clippy & NSIS installer build verified
 - [ ] Run live Windows desktop smoke test on built `ghost-tv.exe`
 
+## v0.2.0 — One-Click Send (Issue #1)
+- [x] Custom `ghosttv://play?url=...&t=...&ghost=1|0` deep-link protocol handler & single-instance forwarding (auto-registered in Windows HKCU on launch)
+- [x] Automatic timestamp seek (`&t=`) & optional click-through auto-lock (`&ghost=1`)
+- [x] Global clipboard play hotkey (`Alt + Shift + V`) for instant playback of copied video URLs
+- [x] Boss Key (`Alt + Shift + H`) auto-pause on hide & auto-resume on show
+- [x] Zero-install browser Bookmarklet copy/drag helper in Settings drawer
+- [x] Edge / Chrome Manifest V3 Companion Extension (`extensions/browser-companion/`): Shadow DOM `👻 摸鱼` watch-page pill, dark-glass popup with auto-pause toggle, and right-click context menu
+- [x] Release workflow packaging (`GhostTV_<tag>_browser-extension.zip` + `SHA256SUMS.txt`) and updated README download & one-click docs
+- [ ] Run live Windows verification of `ghosttv://` deep-link, browser companion extension, and `Alt + Shift + V` clipboard play
+
 ## v0.2+ Backlog
 - [ ] More community site adapters (`douyu`, `huya`, `kick`, `jellyfin`, `plex`)
 - [ ] Active-game detection (auto-lock Ghost Mode when configured game process has focus)

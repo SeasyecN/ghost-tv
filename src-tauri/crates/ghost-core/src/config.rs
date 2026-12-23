@@ -9,6 +9,10 @@ pub const MAX_DODGE_OPACITY: f64 = 0.50;
 pub const MIN_WINDOW_WIDTH: f64 = 320.0;
 pub const MIN_WINDOW_HEIGHT: f64 = 200.0;
 
+fn default_play_clipboard() -> String {
+    "Alt+Shift+V".into()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct HotkeyMap {
@@ -22,6 +26,8 @@ pub struct HotkeyMap {
     pub toggle_pure_mode: String,
     pub toggle_danmaku: String,
     pub toggle_mute: String,
+    #[serde(default = "default_play_clipboard")]
+    pub play_clipboard: String,
 }
 
 impl Default for HotkeyMap {
@@ -37,6 +43,7 @@ impl Default for HotkeyMap {
             toggle_pure_mode: "Alt+Shift+T".into(),
             toggle_danmaku: "Alt+Shift+D".into(),
             toggle_mute: "Alt+Shift+M".into(),
+            play_clipboard: default_play_clipboard(),
         }
     }
 }
@@ -72,6 +79,7 @@ pub struct GhostConfig {
     pub edge_snap: bool,
     pub snap_threshold_px: i32,
     pub minimize_to_tray: bool,
+    pub boss_pause_media: bool,
     pub last_url: String,
     pub geometry: WindowGeometry,
     pub hotkeys: HotkeyMap,
@@ -88,6 +96,7 @@ impl Default for GhostConfig {
             edge_snap: true,
             snap_threshold_px: 20,
             minimize_to_tray: true,
+            boss_pause_media: true,
             last_url: "ghosttv://home".into(),
             geometry: WindowGeometry::default(),
             hotkeys: HotkeyMap::default(),
@@ -188,5 +197,43 @@ mod tests {
         let json = serde_json::to_string(&original).expect("serialize");
         let decoded: GhostConfig = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(original, decoded);
+    }
+
+    #[test]
+    fn deserializes_v0_1_config_with_v0_2_defaults() {
+        let v0_1_json = r#"{
+            "opacity": 0.85,
+            "dodgeOpacity": 0.12,
+            "cursorDodge": true,
+            "dodgePaddingPx": 16,
+            "pureMode": true,
+            "edgeSnap": true,
+            "snapThresholdPx": 20,
+            "minimizeToTray": true,
+            "lastUrl": "https://www.bilibili.com/video/BV1xx411c7mD",
+            "geometry": {
+                "x": 100,
+                "y": 120,
+                "width": 640.0,
+                "height": 360.0
+            },
+            "hotkeys": {
+                "toggleClickThrough": "Alt+Shift+G",
+                "bossKey": "Alt+Shift+H",
+                "playPause": "Alt+Shift+P",
+                "seekBackward": "Alt+Shift+Left",
+                "seekForward": "Alt+Shift+Right",
+                "opacityUp": "Alt+Shift+Up",
+                "opacityDown": "Alt+Shift+Down",
+                "togglePureMode": "Alt+Shift+T",
+                "toggleDanmaku": "Alt+Shift+D",
+                "toggleMute": "Alt+Shift+M"
+            }
+        }"#;
+
+        let decoded: GhostConfig = serde_json::from_str(v0_1_json).expect("deserialize v0.1 json");
+        assert_eq!(decoded.opacity, 0.85);
+        assert!(decoded.boss_pause_media);
+        assert_eq!(decoded.hotkeys.play_clipboard, "Alt+Shift+V");
     }
 }

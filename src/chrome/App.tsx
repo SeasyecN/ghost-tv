@@ -1,6 +1,15 @@
-import { useEffect, useState, type FormEvent, type WheelEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type WheelEvent,
+} from "react";
 import {
   ArrowLeft,
+  Bookmark,
+  Check,
+  ClipboardPaste,
   EyeOff,
   Ghost,
   Home,
@@ -10,6 +19,7 @@ import {
   Tv,
   X,
 } from "lucide-react";
+import { buildOneClickBookmarklet } from "../adapters/bookmarklet";
 import {
   SITE_ADAPTERS,
   matchAdapter,
@@ -17,8 +27,10 @@ import {
 } from "../adapters/registry";
 import {
   fetchAppState,
+  formatClipboardError,
   hideWindow,
   navigateStage,
+  playFromClipboard,
   quitApp,
   resetWindowPosition,
   setClickThrough,
@@ -36,6 +48,16 @@ export function ChromeApp() {
   const [urlInput, setUrlInput] = useState("");
   const [editingUrl, setEditingUrl] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [bookmarkletCopied, setBookmarkletCopied] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -100,9 +122,64 @@ export function ChromeApp() {
     void updateSettings({ opacity: nextOpacity }).then(setState);
   }
 
+  async function handleCopyBookmarklet() {
+    setNotice(null);
+    const code = buildOneClickBookmarklet({ autoGhost: true });
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+
+    if (!copied) {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = code;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(textarea);
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (!copied) {
+      setNotice("复制书签代码失败，请稍后重试。");
+      return;
+    }
+
+    setBookmarkletCopied(true);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+    }
+    copiedTimerRef.current = window.setTimeout(() => {
+      setBookmarkletCopied(false);
+      copiedTimerRef.current = null;
+    }, 2000);
+  }
+
+  async function handlePlayClipboard() {
+    setNotice(null);
+    try {
+      const next = await playFromClipboard();
+      setState(next);
+    } catch (err) {
+      setNotice(formatClipboardError(err));
+    }
+  }
+
   const hotkeyRows = [
     ["穿透锁定 / 解锁", state.hotkeys.toggleClickThrough],
     ["老板键隐身 / 呼出", state.hotkeys.bossKey],
+    ["一键播剪贴板链接", state.hotkeys.playClipboard],
     ["播放 / 暂停", state.hotkeys.playPause],
     ["快退 10 秒", state.hotkeys.seekBackward],
     ["快进 10 秒", state.hotkeys.seekForward],
@@ -380,6 +457,25 @@ export function ChromeApp() {
                   }
                 />
               </div>
+
+              <div className="control-row">
+                <div className="control-label">
+                  <span>老板键联动暂停/恢复</span>
+                  <span className="control-sub">
+                    隐身时自动暂停视频，呼出时自动续播
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  aria-label="切换老板键联动暂停与恢复"
+                  className={`switch ${state.bossPauseMedia ? "on" : ""}`}
+                  onClick={() =>
+                    void updateSettings({
+                      bossPauseMedia: !state.bossPauseMedia,
+                    }).then(setState)
+                  }
+                />
+              </div>
             </section>
 
             <section className="panel">
@@ -399,6 +495,41 @@ export function ChromeApp() {
               )}
             </section>
           </div>
+
+          <section className="panel">
+            <div className="panel-heading">一键摸鱼 · 浏览器直连</div>
+            <div className="drawer-actions">
+              <button
+                type="button"
+                className={`primary-action-btn ${bookmarkletCopied ? "copied" : ""}`}
+                onClick={() => void handleCopyBookmarklet()}
+              >
+                {bookmarkletCopied ? (
+                  <>
+                    <Check size={13} />
+                    已复制 ✓
+                  </>
+                ) : (
+                  <>
+                    <Bookmark size={13} />
+                    复制一键摸鱼书签代码
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => void handlePlayClipboard()}
+              >
+                <ClipboardPaste size={13} />
+                直接播剪贴板链接 ({state.hotkeys.playClipboard})
+              </button>
+            </div>
+            <p className="quick-connect-tip">
+              在 Edge/Chrome 新建书签粘贴为网址；刷 B站/YouTube
+              时点一下自动暂停原网页并在 GhostTV 续播
+            </p>
+          </section>
 
           <section className="panel">
             <div className="panel-heading">内置站点适配器 · 一键切换</div>

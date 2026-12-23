@@ -373,10 +373,50 @@ input[type="range"] {
   background: rgba(255, 255, 255, 0.05);
   color: var(--text-primary);
   font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: border-color 120ms ease, background 120ms ease;
 }
 
 .secondary-btn:hover {
   border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.primary-action-btn {
+  padding: 5px 11px;
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  background: linear-gradient(
+    135deg,
+    rgba(56, 189, 248, 0.22),
+    rgba(168, 85, 247, 0.26)
+  );
+  color: #f0f9ff;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: filter 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.primary-action-btn:hover {
+  filter: brightness(1.14);
+}
+
+.primary-action-btn.copied {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+}
+
+.quick-connect-tip {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 
 .error-banner {

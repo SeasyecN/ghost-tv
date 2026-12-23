@@ -99,7 +99,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path release-assets | Out-Null
           Copy-Item src-tauri/target/release/bundle/nsis/*.exe release-assets/
           Copy-Item src-tauri/target/release/ghost-tv.exe "release-assets/GhostTV_${tag}_x64_portable.exe"
-          Get-ChildItem release-assets/*.exe | ForEach-Object {
+          Compress-Archive -Path "extensions/browser-companion/*" -DestinationPath "release-assets/GhostTV_${tag}_browser-extension.zip" -Force
+          Get-ChildItem -Path release-assets -File | Where-Object { $_.Extension -in ".exe", ".zip" } | Sort-Object Name | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$hash  $($_.Name)"
           } | Out-File -Encoding utf8NoBOM release-assets/SHA256SUMS.txt
@@ -111,5 +112,6 @@ jobs:
           name: GhostTV ${{ needs.check-release.outputs.tag }}
           files: |
             release-assets/*.exe
+            release-assets/*.zip
             release-assets/SHA256SUMS.txt
           generate_release_notes: true

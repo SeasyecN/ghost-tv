@@ -1,6 +1,7 @@
 export interface HotkeyMap {
   toggleClickThrough: string;
   bossKey: string;
+  playClipboard: string;
   playPause: string;
   seekBackward: string;
   seekForward: string;
@@ -20,6 +21,7 @@ export interface AppStateSnapshot {
   cursorDodge: boolean;
   edgeSnap: boolean;
   minimizeToTray: boolean;
+  bossPauseMedia: boolean;
   drawerOpen: boolean;
   visible: boolean;
   opacity: number;
@@ -35,6 +37,7 @@ export interface SettingsPatch {
   pureMode?: boolean;
   edgeSnap?: boolean;
   minimizeToTray?: boolean;
+  bossPauseMedia?: boolean;
 }
 
 export type StageMediaAction =
@@ -55,6 +58,7 @@ export const DEFAULT_APP_STATE: AppStateSnapshot = {
   cursorDodge: true,
   edgeSnap: true,
   minimizeToTray: true,
+  bossPauseMedia: true,
   drawerOpen: false,
   visible: true,
   opacity: 0.92,
@@ -62,6 +66,7 @@ export const DEFAULT_APP_STATE: AppStateSnapshot = {
   hotkeys: {
     toggleClickThrough: "Alt+Shift+G",
     bossKey: "Alt+Shift+H",
+    playClipboard: "Alt+Shift+V",
     playPause: "Alt+Shift+P",
     seekBackward: "Alt+Shift+Left",
     seekForward: "Alt+Shift+Right",

@@ -8,6 +8,18 @@
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-38bdf8.svg)](./LICENSE)
 [![Built with Tauri v2](https://img.shields.io/badge/Tauri-v2-a855f7.svg)](https://v2.tauri.app/)
 
+## Download
+
+Get the latest Windows build directly from **[GitHub Releases (Latest)](https://github.com/SeasyecN/ghost-tv/releases/latest)**:
+
+| Asset | Description |
+| --- | --- |
+| `GhostTV_*_x64-setup.exe` | **Windows Installer (Recommended)** — installs Start Menu shortcut and registers the `ghosttv://` deep-link protocol. |
+| `GhostTV_*_x64_portable.exe` | **Portable `.exe`** — single-file zero-install binary; auto-registers `ghosttv://` on first launch. |
+| `GhostTV_*_browser-extension.zip` | **Edge / Chrome Companion Extension** — one-click send from browser ([3-step install guide](./extensions/browser-companion/README.md)). |
+
+> **Tip**: Verify downloads with `SHA256SUMS.txt` attached to each release.
+
 ## Why GhostTV?
 
 Standard browser Picture-in-Picture windows capture mouse clicks, block your minimap, strip Bilibili danmaku, and force you to Alt-Tab to skip or pause.
@@ -21,12 +33,25 @@ Standard browser Picture-in-Picture windows capture mouse clicks, block your min
 - **Modular Site Adapters**: Clean per-site adapters (`src/adapters/`) auto-strip navbars, sidebars, and comments on watch pages while letting you browse normally on home/search pages.
 - **In-Game Global Hotkeys & Local Player**: Control playback, opacity, danmaku, and boss-key hide without leaving your game — or drag-and-drop local `.mp4` / `.webm` / `.mkv` files.
 
+## One-Click Send from Browser
+
+Send whatever you are watching straight to GhostTV (syncing current playback timestamp and optionally locking Ghost Click-Through automatically) in 3 zero-friction ways:
+
+1. **Edge / Chrome Companion Extension** (`browser-extension.zip` or [extensions/browser-companion/](./extensions/browser-companion/)):
+   - Injects a subtle `👻 摸鱼` floating pill on **Bilibili / YouTube / Twitch** watch pages (Shadow DOM isolated, SPA-aware) — click to pause the browser video, sync the current second, and open GhostTV in click-through mode.
+   - Includes a dark-glass toolbar popup (**Click-Through** / **Windowed** mode + auto-pause toggle) and a right-click menu (**"用 GhostTV 悬浮播放"**) for any webpage, video, or link.
+2. **Zero-Install Bookmarklet**: Open GhostTV's **Settings** drawer to copy or drag the one-line `javascript:` bookmarklet to your bookmarks bar — works on any browser with no extension required.
+3. **Clipboard Hotkey (`Alt + Shift + V`)**: Copy any Bilibili, YouTube, Twitch, or video URL and press `Alt + Shift + V` anywhere (even in-game) to play it immediately in GhostTV.
+
+> **Boss Key Auto-Pause/Resume**: Pressing `Alt + Shift + H` hides GhostTV and automatically pauses playback so audio never leaks; press it again to show and resume right where you left off.
+
 ## Default Global Hotkeys
 
 | Action | Default Shortcut |
 | --- | --- |
 | Toggle Ghost Click-Through Lock | `Alt + Shift + G` |
-| Boss Key (Instant Hide / Show) | `Alt + Shift + H` |
+| Boss Key (Instant Hide & Auto-Pause / Show & Resume) | `Alt + Shift + H` |
+| Play Video Link from Clipboard | `Alt + Shift + V` |
 | Play / Pause | `Alt + Shift + P` |
 | Seek Backward / Forward (±10s) | `Alt + Shift + Left` / `Right` |
 | Opacity Up / Down (±10%) | `Alt + Shift + Up` / `Down` |
@@ -49,6 +74,8 @@ ghost-tv/
 │       ├── overlay/     # Win32 layered/transparent/no-activate & 30Hz cursor auto-dodge engine
 │       ├── hotkeys.rs   # Global shortcut registry & dispatcher
 │       └── lib.rs       # Single Window + dual non-overlapping child Webviews (chrome + stage)
+├── extensions/
+│   └── browser-companion/ # Edge / Chrome Manifest V3 one-click send extension
 └── scripts/
     └── build-stage-bridge.mjs  # Compiles src/adapters/runtime.ts -> src-tauri/generated/stage-bridge.js
 ```

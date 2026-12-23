@@ -16,6 +16,7 @@ pub enum HotkeyAction {
     TogglePureMode,
     ToggleDanmaku,
     ToggleMute,
+    PlayClipboard,
 }
 
 #[derive(Default)]
@@ -28,7 +29,7 @@ impl HotkeyRegistry {
         let manager = app.global_shortcut();
         let _ = manager.unregister_all();
 
-        let entries: [(&str, HotkeyAction); 10] = [
+        let entries: [(&str, HotkeyAction); 11] = [
             (&map.toggle_click_through, HotkeyAction::ToggleClickThrough),
             (&map.boss_key, HotkeyAction::BossKey),
             (&map.play_pause, HotkeyAction::PlayPause),
@@ -39,6 +40,7 @@ impl HotkeyRegistry {
             (&map.toggle_pure_mode, HotkeyAction::TogglePureMode),
             (&map.toggle_danmaku, HotkeyAction::ToggleDanmaku),
             (&map.toggle_mute, HotkeyAction::ToggleMute),
+            (&map.play_clipboard, HotkeyAction::PlayClipboard),
         ];
 
         let mut next_map = HashMap::new();

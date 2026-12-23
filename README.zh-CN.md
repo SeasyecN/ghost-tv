@@ -8,6 +8,18 @@
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-38bdf8.svg)](./LICENSE)
 [![Built with Tauri v2](https://img.shields.io/badge/Tauri-v2-a855f7.svg)](https://v2.tauri.app/)
 
+## 下载安装
+
+前往 **[GitHub Releases 最新版本](https://github.com/SeasyecN/ghost-tv/releases/latest)** 直接下载 Windows 发行包：
+
+| 下载文件 | 说明 |
+| --- | --- |
+| `GhostTV_*_x64-setup.exe` | **安装版（推荐）** — 自动创建开始菜单快捷方式并注册 `ghosttv://` 协议。 |
+| `GhostTV_*_x64_portable.exe` | **绿色免安装便携版** — 单文件即开即用，首次启动自动注册 `ghosttv://` 协议。 |
+| `GhostTV_*_browser-extension.zip` | **Edge / Chrome 一键摸鱼扩展** — 浏览器视频一键发送到 GhostTV（[3 步加载指南](./extensions/browser-companion/README.md)）。 |
+
+> **提示**：每个版本均附带 `SHA256SUMS.txt` 可用于校验文件完整性。
+
 ## 为什么做 GhostTV？
 
 浏览器自带的画中画（PiP）在打游戏时痛点拉满：**不能鼠标穿透、会遮挡小地图/技能栏、丢失 B站原生弹幕、快进或暂停还得 Alt-Tab 切出游戏**。
@@ -21,12 +33,25 @@
 - **模块化站点适配器**：内置 `Bilibili` / `YouTube` / `Twitch` / `Generic` 适配器（[src/adapters/](./src/adapters/)），进入观看页自动隐藏顶栏、侧边栏与评论区，切回首页或搜索页自动恢复正常浏览。
 - **游戏内免切屏全局热键 & 本地播放器**：全局热键控制播放、快进退、透明度、弹幕开关与老板键隐身；首页也支持直接拖入本地 `MP4 / WebM / MKV` 视频播放。
 
+## 浏览器一键摸鱼
+
+刷到想看的视频，3 种方式零门槛一键丢进 GhostTV 悬浮穿透播放（支持自动同步当前播放秒数）：
+
+1. **Edge / Chrome 一键摸鱼扩展**（下载 `browser-extension.zip` 或加载 [extensions/browser-companion/](./extensions/browser-companion/)）：
+   - 在 **B站 / YouTube / Twitch** 播放页右上角自动注入半透明 `👻 摸鱼` 胶囊按钮（Shadow DOM 样式隔离、兼容 SPA 切页），点一下自动暂停原视频、同步当前进度并以穿透模式唤起 GhostTV。
+   - 点击扩展图标可切换「一键穿透播放 / 悬浮窗口播放（带顶栏）」及“发送后自动暂停原视频”开关；任意网页、视频或链接上也支持右键 **「用 GhostTV 悬浮播放」**。
+2. **免安装书签脚本（Bookmarklet）**：在 GhostTV **设置抽屉** 中获取一行书签脚本并拖到浏览器书签栏，无需安装扩展，任意浏览器点一下即可发送当前视频。
+3. **剪贴板全局热键（`Alt + Shift + V`）**：复制任意 B站 / YouTube / Twitch 或视频网址，无论在桌面还是游戏内按下 `Alt + Shift + V` 即可立即加载播放。
+
+> **老板键自动暂停 / 恢复**：按下 `Alt + Shift + H` 一键隐身时会自动暂停视频，再次呼出时自动恢复播放，再也不用担心隐身后还外放声音。
+
 ## 默认全局热键
 
 | 功能 | 默认快捷键 |
 | --- | --- |
 | 切换鼠标穿透锁定 / 解锁 | `Alt + Shift + G` |
-| 老板键（一键隐身 / 呼出） | `Alt + Shift + H` |
+| 老板键（一键隐身自动暂停 / 呼出恢复） | `Alt + Shift + H` |
+| 播放剪贴板中的视频链接 | `Alt + Shift + V` |
 | 播放 / 暂停 | `Alt + Shift + P` |
 | 快退 / 快进 10 秒 | `Alt + Shift + Left` / `Right` |
 | 透明度增加 / 降低（±10%） | `Alt + Shift + Up` / `Down` |
@@ -49,6 +74,8 @@ ghost-tv/
 │       ├── overlay/     # Win32 透明/穿透/无焦点与 30Hz 光标自动躲避引擎
 │       ├── hotkeys.rs   # 全局热键注册与分发
 │       └── lib.rs       # 单窗口非重叠双 Webview（chrome + stage）与托盘管理
+├── extensions/
+│   └── browser-companion/ # Edge / Chrome Manifest V3 一键摸鱼浏览器扩展
 └── scripts/
     └── build-stage-bridge.mjs  # 将 src/adapters/runtime.ts 编译为 src-tauri/generated/stage-bridge.js
 ```

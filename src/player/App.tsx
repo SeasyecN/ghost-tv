@@ -6,11 +6,20 @@ import {
   type DragEvent,
   type FormEvent,
 } from "react";
-import { ArrowLeft, Film, Ghost, Play, Upload } from "lucide-react";
+import {
+  ArrowLeft,
+  ClipboardPaste,
+  Film,
+  Ghost,
+  Play,
+  Upload,
+} from "lucide-react";
 import { SITE_ADAPTERS, resolveNavigationInput } from "../adapters/registry";
 import {
   fetchAppState,
+  formatClipboardError,
   navigateStage,
+  playFromClipboard,
   subscribeAppState,
 } from "../shared/tauri";
 import { DEFAULT_APP_STATE, type AppStateSnapshot } from "../shared/types";
@@ -107,6 +116,16 @@ export function PlayerApp() {
     }
   }
 
+  async function handlePlayClipboard() {
+    setError(null);
+    try {
+      const next = await playFromClipboard();
+      setState(next);
+    } catch (err) {
+      setError(formatClipboardError(err));
+    }
+  }
+
   function cycleSpeed() {
     const speeds = [1, 1.25, 1.5, 2, 0.75];
     const idx = speeds.indexOf(playbackRate);
@@ -189,16 +208,27 @@ export function PlayerApp() {
             </p>
           </div>
         </div>
-        {canResume && (
+        <div className="hero-actions">
           <button
             type="button"
-            className="resume-btn"
-            onClick={() => void navigateStage(state.lastUrl)}
+            className="clipboard-btn"
+            title={`读取剪贴板中的视频链接并立即播放 (${state.hotkeys.playClipboard})`}
+            onClick={() => void handlePlayClipboard()}
           >
-            <Play size={12} />
-            继续上次
+            <ClipboardPaste size={12} />
+            一键播剪贴板
           </button>
-        )}
+          {canResume && (
+            <button
+              type="button"
+              className="resume-btn"
+              onClick={() => void navigateStage(state.lastUrl)}
+            >
+              <Play size={12} />
+              继续上次
+            </button>
+          )}
+        </div>
       </div>
 
       <form className="stage-url-form" onSubmit={(e) => void handleSubmit(e)}>
@@ -260,6 +290,9 @@ export function PlayerApp() {
         </span>
         <span className="hotkey-pill">
           <kbd>{state.hotkeys.bossKey}</kbd> 老板键
+        </span>
+        <span className="hotkey-pill">
+          <kbd>{state.hotkeys.playClipboard}</kbd> 播剪贴板
         </span>
         <span className="hotkey-pill">
           <kbd>{state.hotkeys.playPause}</kbd> 播放/暂停

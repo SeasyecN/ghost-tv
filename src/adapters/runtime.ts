@@ -7,6 +7,9 @@ interface GhostTvBridge {
   togglePureMode: () => boolean;
   playPause: () => boolean;
   seek: (deltaSeconds: number) => number | null;
+  seekTo: (seconds: number) => void;
+  pauseForBoss: () => void;
+  resumeFromBoss: () => void;
   adjustVolume: (delta: number) => number | null;
   toggleMute: () => boolean | null;
   toggleDanmaku: () => boolean;
@@ -25,11 +28,27 @@ declare global {
   interface Window {
     __GHOST_TV__?: GhostTvBridge;
     __GHOST_TV_PURE_PREF__?: boolean;
+    __GHOST_TV_PENDING_SEEK__?: number | null;
+    __GHOST_TV_BOSS_PAUSED__?: boolean;
   }
 }
 
 const STYLE_ELEMENT_ID = "ghosttv-pure-mode-style";
 const OSD_HOST_ID = "ghosttv-osd-host";
+const SEEK_RETRY_INTERVAL_MS = 350;
+const SEEK_MAX_ATTEMPTS = 29;
+
+function formatSeekTimestamp(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const secs = whole % 60;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  if (hours > 0) {
+    return `${hours}:${pad(minutes)}:${pad(secs)}`;
+  }
+  return `${pad(minutes)}:${pad(secs)}`;
+}
 
 function initGhostTvBridge(): void {
   // Never run inside nested iframes (WebView2 injects init scripts into subframes too)
@@ -46,6 +65,7 @@ function initGhostTvBridge(): void {
       : true;
   let lastUrl = window.location.href;
   let toastTimer: number | null = null;
+  let seekRetryTimer: number | null = null;
   let osdTextEl: HTMLDivElement | null = null;
   let osdPillEl: HTMLDivElement | null = null;
 
@@ -270,7 +290,7 @@ function initGhostTvBridge(): void {
   }
 
   const bridge: GhostTvBridge = {
-    version: "0.1.0",
+    version: "0.2.0",
     setPureMode(enabled: boolean, silent = false) {
       pureModeEnabled = enabled;
       window.__GHOST_TV_PURE_PREF__ = enabled;
@@ -289,8 +309,9 @@ function initGhostTvBridge(): void {
         showToast("No video detected");
         return false;
       }
+      window.__GHOST_TV_BOSS_PAUSED__ = false;
       if (video.paused) {
-        void video.play();
+        void video.play()?.catch?.(() => undefined);
         showToast("Playing");
       } else {
         video.pause();
@@ -315,6 +336,60 @@ function initGhostTvBridge(): void {
       const sign = deltaSeconds >= 0 ? "+" : "";
       showToast(`Seek ${sign}${deltaSeconds}s`);
       return nextTime;
+    },
+    seekTo(seconds: number) {
+      if (seekRetryTimer !== null) {
+        window.clearTimeout(seekRetryTimer);
+        seekRetryTimer = null;
+      }
+      if (!Number.isFinite(seconds)) {
+        window.__GHOST_TV_PENDING_SEEK__ = null;
+        return;
+      }
+
+      const target = Math.max(0, seconds);
+      window.__GHOST_TV_PENDING_SEEK__ = target;
+      let attempts = 0;
+
+      const attemptSeek = () => {
+        const video = findPrimaryVideo();
+        if (video && video.readyState >= 1) {
+          const bounded =
+            Number.isFinite(video.duration) && video.duration > 0
+              ? Math.min(video.duration, target)
+              : target;
+          video.currentTime = bounded;
+          window.__GHOST_TV_PENDING_SEEK__ = null;
+          seekRetryTimer = null;
+          showToast(`Resumed at ${formatSeekTimestamp(bounded)}`);
+          return;
+        }
+        attempts += 1;
+        if (attempts >= SEEK_MAX_ATTEMPTS) {
+          window.__GHOST_TV_PENDING_SEEK__ = null;
+          seekRetryTimer = null;
+          return;
+        }
+        seekRetryTimer = window.setTimeout(attemptSeek, SEEK_RETRY_INTERVAL_MS);
+      };
+
+      attemptSeek();
+    },
+    pauseForBoss() {
+      const video = findPrimaryVideo();
+      if (video && !video.paused && !video.ended) {
+        video.pause();
+        window.__GHOST_TV_BOSS_PAUSED__ = true;
+      }
+    },
+    resumeFromBoss() {
+      if (window.__GHOST_TV_BOSS_PAUSED__ === true) {
+        window.__GHOST_TV_BOSS_PAUSED__ = false;
+        const video = findPrimaryVideo();
+        if (video) {
+          void video.play()?.catch?.(() => undefined);
+        }
+      }
     },
     adjustVolume(delta: number) {
       const video = findPrimaryVideo();
@@ -375,6 +450,14 @@ function initGhostTvBridge(): void {
     syncPureModeStyle();
     installSameTabLinkInterceptor();
     installSpaWatcher();
+    if (
+      seekRetryTimer === null &&
+      typeof window.__GHOST_TV_PENDING_SEEK__ === "number"
+    ) {
+      const pendingSeek = window.__GHOST_TV_PENDING_SEEK__;
+      window.__GHOST_TV_PENDING_SEEK__ = null;
+      bridge.seekTo(pendingSeek);
+    }
   };
 
   if (document.readyState === "loading") {

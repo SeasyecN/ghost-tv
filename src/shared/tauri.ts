@@ -32,6 +32,31 @@ export async function navigateStage(url: string): Promise<AppStateSnapshot> {
   return invoke<AppStateSnapshot>("navigate_stage", { url });
 }
 
+export async function playFromClipboard(): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return DEFAULT_APP_STATE;
+  }
+  return invoke<AppStateSnapshot>("play_from_clipboard");
+}
+
+const INTERNAL_ERROR_PATTERN =
+  /panic|hresult|0x[0-9a-f]+|stack backtrace|src-tauri|::|[a-z]:\\|\/home\/|\/users\//i;
+const HAS_CJK_PATTERN = /[\u4e00-\u9fff]/;
+
+export function formatClipboardError(err: unknown): string {
+  const raw =
+    typeof err === "string"
+      ? err.trim()
+      : err instanceof Error
+        ? err.message.trim()
+        : "";
+
+  if (raw && HAS_CJK_PATTERN.test(raw) && !INTERNAL_ERROR_PATTERN.test(raw)) {
+    return raw;
+  }
+  return "剪贴板中未检测到可播放的视频链接，请先复制 B站 / YouTube / Twitch 链接或 BV 号。";
+}
+
 export async function setClickThrough(
   enabled: boolean,
 ): Promise<AppStateSnapshot> {

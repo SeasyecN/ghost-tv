@@ -1,9 +1,13 @@
 mod hotkeys;
 mod overlay;
+mod protocol;
 
 use crate::hotkeys::{HotkeyAction, HotkeyRegistry};
 use crate::overlay::{OverlayControl, OverlayEngine};
 use ghost_core::config::{step_opacity, GhostConfig, HotkeyMap, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH};
+use ghost_core::deeplink::{
+    extract_deep_link_from_args, parse_deep_link, resolve_clipboard_input, DeepLinkRequest,
+};
 use ghost_core::layout::{compute_dual_layout, snap_window_to_monitor, IntRect, LayoutMode};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -18,6 +22,7 @@ use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, WebviewUrl,
     WindowEvent,
 };
+use tauri_plugin_clipboard_manager::ClipboardExt;
 use url::Url;
 
 const MAIN_WINDOW_LABEL: &str = "main";
@@ -38,6 +43,7 @@ pub struct AppStateSnapshot {
     pub cursor_dodge: bool,
     pub edge_snap: bool,
     pub minimize_to_tray: bool,
+    pub boss_pause_media: bool,
     pub drawer_open: bool,
     pub visible: bool,
     pub opacity: f64,
@@ -55,6 +61,7 @@ pub struct SettingsPatch {
     pub pure_mode: Option<bool>,
     pub edge_snap: Option<bool>,
     pub minimize_to_tray: Option<bool>,
+    pub boss_pause_media: Option<bool>,
 }
 
 struct RuntimeState {
@@ -65,6 +72,7 @@ struct RuntimeState {
     click_through: bool,
     drawer_open: bool,
     visible: bool,
+    pending_seek: Option<u32>,
     hotkey_warnings: Vec<String>,
 }
 
@@ -87,6 +95,7 @@ impl AppState {
             cursor_dodge: rt.config.cursor_dodge,
             edge_snap: rt.config.edge_snap,
             minimize_to_tray: rt.config.minimize_to_tray,
+            boss_pause_media: rt.config.boss_pause_media,
             drawer_open: rt.drawer_open,
             visible: rt.visible,
             opacity: rt.config.opacity,
@@ -227,20 +236,140 @@ fn toggle_boss_visibility(app: &AppHandle) {
         return;
     };
 
-    let next_visible = {
+    let (next_visible, boss_pause_media) = {
         let mut rt = state.runtime.lock().expect("runtime lock");
         rt.visible = !rt.visible;
-        rt.visible
+        (rt.visible, rt.config.boss_pause_media)
     };
 
     if next_visible {
         let _ = window.unminimize();
         let _ = window.show();
+        if boss_pause_media {
+            eval_stage(
+                app,
+                "window.__GHOST_TV__ && window.__GHOST_TV__.resumeFromBoss();",
+            );
+        }
     } else {
+        if boss_pause_media {
+            eval_stage(
+                app,
+                "window.__GHOST_TV__ && window.__GHOST_TV__.pauseForBoss();",
+            );
+        }
         let _ = window.hide();
     }
     state.overlay.update_control(&window, state.overlay_control());
     emit_state(app);
+}
+
+fn apply_deep_link(
+    app: &AppHandle,
+    req: DeepLinkRequest,
+    toast: Option<&str>,
+) -> Result<AppStateSnapshot, String> {
+    let parsed = Url::parse(&req.url)
+        .map_err(|_| "Please enter a valid http:// or https:// address.".to_string())?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err("Only HTTP and HTTPS video links are supported.".into());
+    }
+
+    if let Some(window) = app.get_window(MAIN_WINDOW_LABEL) {
+        let _ = window.unminimize();
+        let _ = window.show();
+    }
+
+    if let Some(message) = toast {
+        show_stage_toast(app, message);
+    }
+
+    let state = app.state::<AppState>();
+    {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        rt.pending_seek = req.start_seconds;
+    }
+
+    if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
+        if stage.navigate(parsed.clone()).is_err() {
+            if let Ok(mut rt) = state.runtime.lock() {
+                rt.pending_seek = None;
+            }
+            return Err("Failed to open this video page.".to_string());
+        }
+    }
+
+    {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        rt.visible = true;
+        rt.current_url = parsed.to_string();
+        rt.config.last_url = parsed.to_string();
+        rt.is_local_stage = false;
+        rt.drawer_open = false;
+    }
+    state.save_config();
+
+    if req.auto_ghost {
+        apply_click_through(app, true);
+    } else {
+        if let Some(window) = app.get_window(MAIN_WINDOW_LABEL) {
+            state.overlay.update_control(&window, state.overlay_control());
+        }
+        sync_dual_webview_layout(app);
+        emit_state(app);
+    }
+
+    Ok(state.snapshot())
+}
+
+fn open_from_clipboard(app: &AppHandle) -> Result<AppStateSnapshot, String> {
+    let raw = app.clipboard().read_text().unwrap_or_default();
+    let request = parse_deep_link(&raw).or_else(|| {
+        resolve_clipboard_input(&raw).map(|url| DeepLinkRequest {
+            url,
+            start_seconds: None,
+            auto_ghost: false,
+        })
+    });
+
+    match request {
+        Some(req) => apply_deep_link(app, req, Some("Opening from clipboard")),
+        None => {
+            show_stage_toast(app, "No video link in clipboard");
+            Err("No video link in clipboard.".into())
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn handle_single_instance(app: &AppHandle, args: Vec<String>) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(req) = extract_deep_link_from_args(&args) {
+            let _ = apply_deep_link(&handle, req, None);
+            return;
+        }
+        if let Some(window) = handle.get_window(MAIN_WINDOW_LABEL) {
+            let _ = window.unminimize();
+            let _ = window.show();
+            if let Some(state) = handle.try_state::<AppState>() {
+                let (was_hidden, boss_pause_media) = {
+                    let mut rt = state.runtime.lock().expect("runtime lock");
+                    let was_hidden = !rt.visible;
+                    rt.visible = true;
+                    (was_hidden, rt.config.boss_pause_media)
+                };
+                if was_hidden && boss_pause_media {
+                    eval_stage(
+                        &handle,
+                        "window.__GHOST_TV__ && window.__GHOST_TV__.resumeFromBoss();",
+                    );
+                }
+                state.overlay.update_control(&window, state.overlay_control());
+                emit_state(&handle);
+            }
+        }
+    });
 }
 
 fn adjust_opacity(app: &AppHandle, delta: f64) {
@@ -299,6 +428,12 @@ fn handle_hotkey(app: &AppHandle, action: HotkeyAction) {
         }
         HotkeyAction::ToggleMute => {
             eval_stage(app, "window.__GHOST_TV__ && window.__GHOST_TV__.toggleMute();");
+        }
+        HotkeyAction::PlayClipboard => {
+            let handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = open_from_clipboard(&handle);
+            });
         }
     }
 }
@@ -452,6 +587,7 @@ async fn navigate_stage(app: AppHandle, url: String) -> Result<AppStateSnapshot,
             rt.current_url = "ghosttv://home".into();
             rt.is_local_stage = true;
             rt.drawer_open = false;
+            rt.pending_seek = None;
         }
         sync_dual_webview_layout(&app);
         emit_state(&app);
@@ -476,11 +612,17 @@ async fn navigate_stage(app: AppHandle, url: String) -> Result<AppStateSnapshot,
         rt.config.last_url = parsed.to_string();
         rt.is_local_stage = false;
         rt.drawer_open = false;
+        rt.pending_seek = None;
     }
     state.save_config();
     sync_dual_webview_layout(&app);
     emit_state(&app);
     Ok(state.snapshot())
+}
+
+#[tauri::command]
+async fn play_from_clipboard(app: AppHandle) -> Result<AppStateSnapshot, String> {
+    open_from_clipboard(&app)
 }
 
 #[tauri::command]
@@ -524,6 +666,9 @@ fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot {
         }
         if let Some(v) = patch.minimize_to_tray {
             rt.config.minimize_to_tray = v;
+        }
+        if let Some(v) = patch.boss_pause_media {
+            rt.config.boss_pause_media = v;
         }
         rt.config = rt.config.clone().sanitized();
         if prev_pure != rt.config.pure_mode {
@@ -620,7 +765,18 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                     let _ = window.unminimize();
                     let _ = window.show();
                     if let Some(state) = app.try_state::<AppState>() {
-                        state.runtime.lock().expect("runtime lock").visible = true;
+                        let (was_hidden, boss_pause_media) = {
+                            let mut rt = state.runtime.lock().expect("runtime lock");
+                            let was_hidden = !rt.visible;
+                            rt.visible = true;
+                            (was_hidden, rt.config.boss_pause_media)
+                        };
+                        if was_hidden && boss_pause_media {
+                            eval_stage(
+                                app,
+                                "window.__GHOST_TV__ && window.__GHOST_TV__.resumeFromBoss();",
+                            );
+                        }
                         state.overlay.update_control(&window, state.overlay_control());
                         emit_state(app);
                     }
@@ -637,16 +793,61 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        handle_single_instance(app, args);
+    }));
+
+    builder
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(HotkeyRegistry::default())
         .plugin(hotkeys::build_plugin(handle_hotkey))
         .setup(|app| {
+            protocol::register_url_protocol();
+
+            let initial_deep_link = extract_deep_link_from_args(std::env::args().skip(1));
+            let initial_external_url = initial_deep_link.as_ref().and_then(|req| {
+                Url::parse(&req.url)
+                    .ok()
+                    .filter(|u| u.scheme() == "http" || u.scheme() == "https")
+            });
+
             let config_dir = app
                 .path()
                 .app_config_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("ghost-tv"));
             let config_path = config_dir.join("config.json");
-            let config = GhostConfig::load_from_path(&config_path);
+            let mut config = GhostConfig::load_from_path(&config_path);
+
+            let (
+                stage_webview_url,
+                initial_current_url,
+                initial_is_local,
+                initial_pending_seek,
+                initial_auto_ghost,
+            ) = if let Some(ext_url) = initial_external_url {
+                let url_str = ext_url.to_string();
+                config.last_url = url_str.clone();
+                let _ = config.save_to_path(&config_path);
+                let seek = initial_deep_link.as_ref().and_then(|r| r.start_seconds);
+                let auto_ghost = initial_deep_link.as_ref().is_some_and(|r| r.auto_ghost);
+                (
+                    WebviewUrl::External(ext_url),
+                    url_str,
+                    false,
+                    seek,
+                    auto_ghost,
+                )
+            } else {
+                (
+                    WebviewUrl::App("player.html".into()),
+                    "ghosttv://home".into(),
+                    true,
+                    None,
+                    false,
+                )
+            };
 
             let profile_dir = app
                 .path()
@@ -687,55 +888,65 @@ pub fn run() {
             // Stage webview (local launcher/player + external video sites with isolated IPC)
             let app_for_new_win = app.handle().clone();
             let app_for_page_load = app.handle().clone();
-            let stage_builder = WebviewBuilder::new(
-                STAGE_WEBVIEW_LABEL,
-                WebviewUrl::App("player.html".into()),
-            )
-            .data_directory(profile_dir)
-            .initialization_script(STAGE_BRIDGE_JS)
-            .on_new_window(move |url, _features| {
-                let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
-                if OAUTH_HOSTS.iter().any(|h| *h == host) {
-                    return NewWindowResponse::Allow;
-                }
-                if url.scheme() == "http" || url.scheme() == "https" {
-                    let handle = app_for_new_win.clone();
-                    tauri::async_runtime::spawn(async move {
-                        if let Some(stage) = handle.get_webview(STAGE_WEBVIEW_LABEL) {
-                            let _ = stage.navigate(url);
-                        }
-                    });
-                }
-                NewWindowResponse::Deny
-            })
-            .on_page_load(move |webview, payload| {
-                let url = payload.url();
-                let is_local = is_local_stage_url(url);
-                let pure_mode = if let Some(state) = app_for_page_load.try_state::<AppState>() {
-                    let mut rt = state.runtime.lock().expect("runtime lock");
-                    if is_local {
-                        rt.current_url = "ghosttv://home".into();
-                        rt.is_local_stage = true;
-                    } else if url.scheme() == "http" || url.scheme() == "https" {
-                        let url_str = url.to_string();
-                        rt.current_url = url_str.clone();
-                        rt.config.last_url = url_str;
-                        rt.is_local_stage = false;
-                        let _ = rt.config.save_to_path(&rt.config_path);
+            let stage_builder = WebviewBuilder::new(STAGE_WEBVIEW_LABEL, stage_webview_url)
+                .data_directory(profile_dir)
+                .initialization_script(STAGE_BRIDGE_JS)
+                .on_new_window(move |url, _features| {
+                    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+                    if OAUTH_HOSTS.iter().any(|h| *h == host) {
+                        return NewWindowResponse::Allow;
                     }
-                    rt.config.pure_mode
-                } else {
-                    true
-                };
+                    if url.scheme() == "http" || url.scheme() == "https" {
+                        let handle = app_for_new_win.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if let Some(stage) = handle.get_webview(STAGE_WEBVIEW_LABEL) {
+                                let _ = stage.navigate(url);
+                            }
+                        });
+                    }
+                    NewWindowResponse::Deny
+                })
+                .on_page_load(move |webview, payload| {
+                    let url = payload.url();
+                    let is_local = is_local_stage_url(url);
+                    let is_http = url.scheme() == "http" || url.scheme() == "https";
+                    let is_finished = matches!(payload.event(), PageLoadEvent::Finished);
+                    let (pure_mode, pending_seek) =
+                        if let Some(state) = app_for_page_load.try_state::<AppState>() {
+                            let mut rt = state.runtime.lock().expect("runtime lock");
+                            if is_local {
+                                rt.current_url = "ghosttv://home".into();
+                                rt.is_local_stage = true;
+                            } else if is_http {
+                                let url_str = url.to_string();
+                                rt.current_url = url_str.clone();
+                                rt.config.last_url = url_str;
+                                rt.is_local_stage = false;
+                                let _ = rt.config.save_to_path(&rt.config_path);
+                            }
+                            let seek = if is_finished && !is_local && is_http {
+                                rt.pending_seek.take()
+                            } else {
+                                None
+                            };
+                            (rt.config.pure_mode, seek)
+                        } else {
+                            (true, None)
+                        };
 
-                if matches!(payload.event(), PageLoadEvent::Finished) {
-                    let flag = if pure_mode { "true" } else { "false" };
-                    let _ = webview.eval(format!(
-                        "window.__GHOST_TV_PURE_PREF__ = {flag}; if (window.__GHOST_TV__) {{ window.__GHOST_TV__.setPureMode({flag}, true); }}"
-                    ));
-                    emit_state(&app_for_page_load);
-                }
-            });
+                    if is_finished {
+                        let flag = if pure_mode { "true" } else { "false" };
+                        let _ = webview.eval(format!(
+                            "window.__GHOST_TV_PURE_PREF__ = {flag}; if (window.__GHOST_TV__) {{ window.__GHOST_TV__.setPureMode({flag}, true); }}"
+                        ));
+                        if let Some(secs) = pending_seek {
+                            let _ = webview.eval(format!(
+                                "window.__GHOST_TV_PENDING_SEEK__ = {secs}; window.__GHOST_TV__ && window.__GHOST_TV__.seekTo({secs});"
+                            ));
+                        }
+                        emit_state(&app_for_page_load);
+                    }
+                });
 
             window.add_child(
                 stage_builder,
@@ -761,11 +972,12 @@ pub fn run() {
                 runtime: Mutex::new(RuntimeState {
                     config,
                     config_path,
-                    current_url: "ghosttv://home".into(),
-                    is_local_stage: true,
+                    current_url: initial_current_url,
+                    is_local_stage: initial_is_local,
                     click_through: false,
                     drawer_open: false,
                     visible: true,
+                    pending_seek: initial_pending_seek,
                     hotkey_warnings,
                 }),
                 overlay,
@@ -774,6 +986,10 @@ pub fn run() {
             });
 
             setup_tray(app)?;
+
+            if initial_auto_ghost {
+                apply_click_through(app.handle(), true);
+            }
 
             let app_for_events = app.handle().clone();
             window.on_window_event(move |event| match event {
@@ -810,6 +1026,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_state,
             navigate_stage,
+            play_from_clipboard,
             set_click_through,
             set_drawer_open,
             update_settings,

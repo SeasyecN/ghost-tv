@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GhostTV Companion</title>
+    <style>
+      :root {
+        --bg-deep: #090c14;
+        --bg-surface: #111625;
+        --bg-elevated: #182035;
+        --border-subtle: rgba(148, 163, 184, 0.18);
+        --border-strong: rgba(56, 189, 248, 0.48);
+        --text-primary: #f1f5f9;
+        --text-secondary: #94a3b8;
+        --text-muted: #64748b;
+        --accent-cyan: #38bdf8;
+        --accent-violet: #a855f7;
+        --danger: #f43f5e;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 260px;
+        background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.14), transparent 55%),
+          radial-gradient(circle at bottom left, rgba(168, 85, 247, 0.14), transparent 55%),
+          var(--bg-deep);
+        color: var(--text-primary);
+        font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+      }
+
+      .card {
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .brand-icon {
+        width: 22px;
+        height: 22px;
+        border-radius: 6px;
+      }
+
+      .brand-title {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        background: linear-gradient(90deg, var(--accent-cyan), var(--accent-violet));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+
+      .version-badge {
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--accent-cyan);
+        background: rgba(56, 189, 248, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 999px;
+        padding: 2px 7px;
+      }
+
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .btn {
+        width: 100%;
+        border: none;
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        font-family: inherit;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: transform 140ms ease, filter 140ms ease, border-color 140ms ease, background 140ms ease;
+      }
+
+      .btn:active {
+        transform: scale(0.98);
+      }
+
+      .btn:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+
+      .btn-primary {
+        color: #ffffff;
+        background: linear-gradient(135deg, #0284c7, #7c3aed);
+        box-shadow: 0 4px 14px rgba(56, 189, 248, 0.24);
+        border: 1px solid rgba(56, 189, 248, 0.42);
+      }
+
+      .btn-primary:hover {
+        filter: brightness(1.1);
+      }
+
+      .btn-secondary {
+        color: var(--text-primary);
+        background: rgba(24, 32, 53, 0.85);
+        border: 1px solid var(--border-subtle);
+      }
+
+      .btn-secondary:hover {
+        background: rgba(30, 41, 68, 0.95);
+        border-color: var(--border-strong);
+      }
+
+      .option-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: rgba(17, 22, 37, 0.78);
+        border: 1px solid var(--border-subtle);
+        font-size: 12px;
+        color: var(--text-secondary);
+        cursor: pointer;
+      }
+
+      .option-row:hover {
+        color: var(--text-primary);
+        border-color: rgba(148, 163, 184, 0.3);
+      }
+
+      .option-row input[type="checkbox"] {
+        margin: 0;
+        width: 14px;
+        height: 14px;
+        accent-color: var(--accent-cyan);
+        cursor: pointer;
+      }
+
+      .status {
+        min-height: 16px;
+        font-size: 11px;
+        line-height: 1.4;
+        color: var(--accent-cyan);
+        text-align: center;
+        display: none;
+      }
+
+      .status.visible {
+        display: block;
+      }
+
+      .status.error {
+        color: var(--danger);
+      }
+
+      .footer {
+        padding-top: 8px;
+        border-top: 1px solid var(--border-subtle);
+        font-size: 11px;
+        line-height: 1.45;
+        color: var(--text-muted);
+      }
+
+      .footer code {
+        color: var(--text-secondary);
+        font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+        font-size: 10.5px;
+        background: rgba(148, 163, 184, 0.12);
+        padding: 1px 4px;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <header class="header">
+        <div class="brand">
+          <img class="brand-icon" src="icons/icon-32.png" alt="GhostTV" />
+          <span class="brand-title">GhostTV</span>
+        </div>
+        <span class="version-badge">v0.2.0</span>
+      </header>
+
+      <section class="actions">
+        <button id="btn-ghost" class="btn btn-primary" type="button">
+          👻 一键穿透播放（推荐）
+        </button>
+        <button id="btn-window" class="btn btn-secondary" type="button">
+          📺 悬浮窗口播放（带顶栏）
+        </button>
+      </section>
+
+      <label class="option-row" for="toggle-pause">
+        <input id="toggle-pause" type="checkbox" checked />
+        <span>发送后自动暂停浏览器原视频</span>
+      </label>
+
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+
+      <footer class="footer">
+        通过 <code>ghosttv://</code> 协议唤起，需先安装或至少启动过一次 GhostTV v0.2.0+。
+      </footer>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
