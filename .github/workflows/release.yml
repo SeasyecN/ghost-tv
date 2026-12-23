@@ -2,14 +2,72 @@ name: Release
 
 on:
   push:
+    branches: [main]
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional release tag override (defaults to v<package.json version>)"
+        required: false
+        type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: ghost-tv-release
+  cancel-in-progress: false
+
 jobs:
+  check-release:
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.plan.outputs.should_release }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: plan
+        shell: bash
+        run: |
+          PKG_VER=$(node -p "require('./package.json').version")
+          TAURI_VER=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [ "$PKG_VER" != "$TAURI_VER" ]; then
+            echo "Version mismatch: package.json ($PKG_VER) != tauri.conf.json ($TAURI_VER)"
+            exit 1
+          fi
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+            if [ -z "$TAG" ]; then
+              TAG="v${PKG_VER}"
+            fi
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "Manual release requested for $TAG"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "Tag push release triggered for $TAG"
+          else
+            TAG="v${PKG_VER}"
+            if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+              echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+              echo "Tag ${TAG} already exists; skipping release."
+            else
+              echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+              echo "should_release=true" >> "$GITHUB_OUTPUT"
+              echo "New version detected (${TAG}); triggering automatic release."
+            fi
+          fi
+
   release-windows:
+    needs: check-release
+    if: needs.check-release.outputs.should_release == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,8 +92,10 @@ jobs:
       - run: pnpm tauri build --bundles nsis
       - name: Prepare release assets and SHA256 checksums
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.check-release.outputs.tag }}
         run: |
-          $tag = "${{ github.ref_name }}"
+          $tag = $env:RELEASE_TAG
           New-Item -ItemType Directory -Force -Path release-assets | Out-Null
           Copy-Item src-tauri/target/release/bundle/nsis/*.exe release-assets/
           Copy-Item src-tauri/target/release/ghost-tv.exe "release-assets/GhostTV_${tag}_x64_portable.exe"
@@ -46,6 +106,9 @@ jobs:
           Get-ChildItem release-assets
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.check-release.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: GhostTV ${{ needs.check-release.outputs.tag }}
           files: |
             release-assets/*.exe
             release-assets/SHA256SUMS.txt

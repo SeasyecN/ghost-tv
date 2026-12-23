@@ -10,7 +10,8 @@
 - [x] Edge/corner magnetic snapping (debounced), persisted window geometry/opacity/settings, system tray menu
 - [x] Built-in Local Video Player (drag-and-drop / file picker for `.mp4`/`.webm`/`.mkv`)
 - [x] Automated unit tests (TS adapters + Rust `ghost-core`) & GitHub Actions Windows CI/Release workflow
-- [ ] Cross-compile native Windows `ghost-tv.exe` / NSIS installer & run live Windows desktop verification
+- [x] Windows `windows-latest` CI clippy & NSIS installer build verified
+- [ ] Run live Windows desktop smoke test on built `ghost-tv.exe`
 
 ## v0.2+ Backlog
 - [ ] More community site adapters (`douyu`, `huya`, `kick`, `jellyfin`, `plex`)
