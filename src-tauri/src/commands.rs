@@ -1,0 +1,207 @@
+use crate::extension_installer;
+use crate::handoff;
+use crate::hotkeys::HotkeyRegistry;
+use crate::navigation::{
+    eval_stage, navigate_stage_on_main, open_from_clipboard, sync_stage_pure_mode,
+};
+use crate::state::{
+    emit_state, run_on_main_sync, AppState, AppStateSnapshot, PairingInfo, SettingsPatch,
+    MAIN_WINDOW_LABEL,
+};
+use crate::window_ops::{
+    apply_click_through, hide_main_window, reset_window_position, sync_dual_webview_layout,
+};
+use ghost_core::config::HotkeyMap;
+use tauri::{AppHandle, Manager};
+
+#[tauri::command]
+pub fn get_state(state: tauri::State<'_, AppState>) -> AppStateSnapshot {
+    state.snapshot()
+}
+
+#[tauri::command]
+pub async fn navigate_stage(app: AppHandle, url: String) -> Result<AppStateSnapshot, String> {
+    run_on_main_sync(&app, move |handle| navigate_stage_on_main(handle, url))?
+}
+
+#[tauri::command]
+pub async fn play_from_clipboard(app: AppHandle) -> Result<AppStateSnapshot, String> {
+    run_on_main_sync(&app, open_from_clipboard)?
+}
+
+#[tauri::command]
+pub fn set_click_through(app: AppHandle, enabled: bool) -> AppStateSnapshot {
+    apply_click_through(&app, enabled, true);
+    app.state::<AppState>().snapshot()
+}
+
+#[tauri::command]
+pub fn set_drawer_open(app: AppHandle, open: bool) -> AppStateSnapshot {
+    let state = app.state::<AppState>();
+    {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        rt.drawer_open = open && !rt.click_through;
+    }
+    sync_dual_webview_layout(&app);
+    emit_state(&app);
+    state.snapshot()
+}
+
+#[tauri::command]
+pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot {
+    let state = app.state::<AppState>();
+    let pure_changed = {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        let prev_pure = rt.config.pure_mode;
+        if let Some(v) = patch.opacity {
+            rt.config.opacity = v;
+        }
+        if let Some(v) = patch.dodge_opacity {
+            rt.config.dodge_opacity = v;
+        }
+        if let Some(v) = patch.cursor_dodge {
+            rt.config.cursor_dodge = v;
+        }
+        if let Some(v) = patch.pure_mode {
+            rt.config.pure_mode = v;
+        }
+        if let Some(v) = patch.edge_snap {
+            rt.config.edge_snap = v;
+        }
+        if let Some(v) = patch.minimize_to_tray {
+            rt.config.minimize_to_tray = v;
+        }
+        if let Some(v) = patch.boss_pause_media {
+            rt.config.boss_pause_media = v;
+        }
+        rt.config = rt.config.clone().sanitized();
+        if prev_pure != rt.config.pure_mode {
+            Some(rt.config.pure_mode)
+        } else {
+            None
+        }
+    };
+
+    if let Some(window) = app.get_window(MAIN_WINDOW_LABEL) {
+        state
+            .overlay
+            .update_control(&window, state.overlay_control());
+    }
+    if let Some(pure_mode) = pure_changed {
+        sync_stage_pure_mode(&app, pure_mode, false);
+    }
+    state.save_config();
+    emit_state(&app);
+    state.snapshot()
+}
+
+#[tauri::command]
+pub async fn update_hotkeys(
+    app: AppHandle,
+    hotkeys: HotkeyMap,
+) -> Result<AppStateSnapshot, String> {
+    run_on_main_sync(&app, move |handle| {
+        let sanitized = hotkeys.sanitized();
+        let state = handle.state::<AppState>();
+        let warnings = handle
+            .state::<HotkeyRegistry>()
+            .register_all(handle, &sanitized);
+        {
+            let mut rt = state.runtime.lock().expect("runtime lock");
+            rt.config.hotkeys = sanitized;
+            rt.hotkey_warnings = warnings;
+        }
+        state.save_config();
+        emit_state(handle);
+        Ok(state.snapshot())
+    })?
+}
+
+#[tauri::command]
+pub async fn reset_hotkeys(app: AppHandle) -> Result<AppStateSnapshot, String> {
+    update_hotkeys(app, HotkeyMap::default()).await
+}
+
+#[tauri::command]
+pub fn get_pairing_info(state: tauri::State<'_, AppState>) -> PairingInfo {
+    let token = state.handoff_auth.token();
+    let port_conflict = state
+        .runtime
+        .lock()
+        .map(|rt| rt.handoff_port_conflict)
+        .unwrap_or(false);
+    PairingInfo {
+        paired: !token.is_empty(),
+        token,
+        port_conflict,
+    }
+}
+
+#[tauri::command]
+pub fn regenerate_pairing_token(app: AppHandle) -> Result<PairingInfo, String> {
+    let state = app.state::<AppState>();
+    let (token_path, port_conflict) = {
+        let rt = state.runtime.lock().expect("runtime lock");
+        (rt.pairing_token_path.clone(), rt.handoff_port_conflict)
+    };
+    let next_token = handoff::regenerate_pairing_token(&token_path)
+        .map_err(|_| "重新生成配对密钥失败，请检查本地应用目录权限。".to_string())?;
+    state.handoff_auth.set_token(next_token.clone());
+    extension_installer::sync_extension_pairing_if_installed(&app, &next_token);
+    Ok(PairingInfo {
+        paired: true,
+        token: next_token,
+        port_conflict,
+    })
+}
+
+#[tauri::command]
+pub fn stage_media_action(app: AppHandle, action: String) -> Result<(), String> {
+    match action.as_str() {
+        "playPause" => eval_stage(
+            &app,
+            "window.__GHOST_TV__ && window.__GHOST_TV__.playPause();",
+        ),
+        "seekBack" => eval_stage(
+            &app,
+            "window.__GHOST_TV__ && window.__GHOST_TV__.seek(-10);",
+        ),
+        "seekForward" => eval_stage(&app, "window.__GHOST_TV__ && window.__GHOST_TV__.seek(10);"),
+        "toggleMute" => eval_stage(
+            &app,
+            "window.__GHOST_TV__ && window.__GHOST_TV__.toggleMute();",
+        ),
+        "toggleDanmaku" => eval_stage(
+            &app,
+            "window.__GHOST_TV__ && window.__GHOST_TV__.toggleDanmaku();",
+        ),
+        "reload" => eval_stage(&app, "window.location.reload();"),
+        "back" => eval_stage(&app, "window.history.back();"),
+        _ => return Err("Unsupported playback action.".into()),
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn hide_window(app: AppHandle) {
+    hide_main_window(&app);
+}
+
+#[tauri::command]
+pub fn reset_position(app: AppHandle) {
+    reset_window_position(&app);
+}
+
+#[tauri::command]
+pub async fn install_browser_extension(
+    app: AppHandle,
+    browser: String,
+) -> Result<extension_installer::ExtensionInstallResult, String> {
+    let token = app.state::<AppState>().handoff_auth.token();
+    extension_installer::install_browser_extension_impl(&app, &browser, &token)
+}
+
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
