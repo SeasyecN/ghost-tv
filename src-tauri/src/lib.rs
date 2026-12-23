@@ -1,3 +1,4 @@
+mod extension_installer;
 mod handoff;
 mod hotkeys;
 mod overlay;
@@ -946,6 +947,14 @@ fn reset_position(app: AppHandle) {
 }
 
 #[tauri::command]
+async fn install_browser_extension(
+    app: AppHandle,
+    browser: String,
+) -> Result<extension_installer::ExtensionInstallResult, String> {
+    extension_installer::install_browser_extension_impl(&app, &browser)
+}
+
+#[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
 }
@@ -1249,6 +1258,7 @@ pub fn run() {
             stage_media_action,
             hide_window,
             reset_position,
+            install_browser_extension,
             quit_app,
         ])
         .run(tauri::generate_context!())
