@@ -267,6 +267,11 @@ export function PlayerApp() {
         </button>
       </form>
       {error && <div className="stage-error">{error}</div>}
+      {state.handoffPortConflict && (
+        <div className="stage-error">
+          本地直连端口 17892 已被其他程序占用，已暂停直连接收 Cookie（不影响剪贴板热键与 ghosttv:// 播放）。
+        </div>
+      )}
 
       <div className="quick-grid">
         {SITE_ADAPTERS.map((adapter) => (
@@ -341,19 +346,19 @@ export function PlayerApp() {
 
       <div className="hotkey-strip">
         <span className="hotkey-pill">
-          <kbd>{state.hotkeys.toggleClickThrough}</kbd> 穿透锁定
+          <kbd>{state.hotkeys.toggleClickThrough || "已禁用"}</kbd> 穿透锁定
         </span>
         <span className="hotkey-pill">
-          <kbd>{state.hotkeys.bossKey}</kbd> 老板键
+          <kbd>{state.hotkeys.bossKey || "已禁用"}</kbd> 老板键
         </span>
         <span className="hotkey-pill">
-          <kbd>{state.hotkeys.playClipboard}</kbd> 播剪贴板
+          <kbd>{state.hotkeys.playClipboard || "已禁用"}</kbd> 播剪贴板
         </span>
         <span className="hotkey-pill">
-          <kbd>{state.hotkeys.playPause}</kbd> 播放/暂停
+          <kbd>{state.hotkeys.playPause || "已禁用"}</kbd> 播放/暂停
         </span>
         <span className="hotkey-pill">
-          <kbd>{state.hotkeys.togglePureMode}</kbd> 纯净模式
+          <kbd>{state.hotkeys.togglePureMode || "已禁用"}</kbd> 纯净模式
         </span>
         <span className="hotkey-pill">
           <Upload size={11} /> 支持直接拖入本地视频

@@ -12,6 +12,8 @@ export interface HotkeyMap {
   toggleMute: string;
 }
 
+export type HotkeyField = keyof HotkeyMap;
+
 export interface AppStateSnapshot {
   currentUrl: string;
   lastUrl: string;
@@ -28,6 +30,13 @@ export interface AppStateSnapshot {
   dodgeOpacity: number;
   hotkeys: HotkeyMap;
   hotkeyWarnings: string[];
+  handoffPortConflict: boolean;
+}
+
+export interface PairingInfo {
+  paired: boolean;
+  token: string;
+  portConflict: boolean;
 }
 
 export interface SettingsPatch {
@@ -59,6 +68,20 @@ export interface ExtensionInstallResult {
   message: string;
 }
 
+export const DEFAULT_HOTKEYS: HotkeyMap = {
+  toggleClickThrough: "Ctrl+Alt+Shift+G",
+  bossKey: "Ctrl+Alt+Shift+H",
+  playClipboard: "Ctrl+Alt+Shift+V",
+  playPause: "Ctrl+Alt+Shift+P",
+  seekBackward: "Ctrl+Alt+Shift+Left",
+  seekForward: "Ctrl+Alt+Shift+Right",
+  opacityUp: "Ctrl+Alt+Shift+Up",
+  opacityDown: "Ctrl+Alt+Shift+Down",
+  togglePureMode: "Ctrl+Alt+Shift+T",
+  toggleDanmaku: "Ctrl+Alt+Shift+D",
+  toggleMute: "Ctrl+Alt+Shift+M",
+};
+
 export const DEFAULT_APP_STATE: AppStateSnapshot = {
   currentUrl: "ghosttv://home",
   lastUrl: "ghosttv://home",
@@ -73,18 +96,7 @@ export const DEFAULT_APP_STATE: AppStateSnapshot = {
   visible: true,
   opacity: 0.92,
   dodgeOpacity: 0.1,
-  hotkeys: {
-    toggleClickThrough: "Alt+Shift+G",
-    bossKey: "Alt+Shift+H",
-    playClipboard: "Alt+Shift+V",
-    playPause: "Alt+Shift+P",
-    seekBackward: "Alt+Shift+Left",
-    seekForward: "Alt+Shift+Right",
-    opacityUp: "Alt+Shift+Up",
-    opacityDown: "Alt+Shift+Down",
-    togglePureMode: "Alt+Shift+T",
-    toggleDanmaku: "Alt+Shift+D",
-    toggleMute: "Alt+Shift+M",
-  },
+  hotkeys: { ...DEFAULT_HOTKEYS },
   hotkeyWarnings: [],
+  handoffPortConflict: false,
 };

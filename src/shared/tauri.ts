@@ -3,9 +3,12 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   DEFAULT_APP_STATE,
+  DEFAULT_HOTKEYS,
   type AppStateSnapshot,
   type BrowserExtensionTarget,
   type ExtensionInstallResult,
+  type HotkeyMap,
+  type PairingInfo,
   type SettingsPatch,
   type StageMediaAction,
 } from "./types";
@@ -82,6 +85,36 @@ export async function updateSettings(
     return { ...DEFAULT_APP_STATE, ...patch };
   }
   return invoke<AppStateSnapshot>("update_settings", { patch });
+}
+
+export async function updateHotkeys(
+  hotkeys: HotkeyMap,
+): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return { ...DEFAULT_APP_STATE, hotkeys, hotkeyWarnings: [] };
+  }
+  return invoke<AppStateSnapshot>("update_hotkeys", { hotkeys });
+}
+
+export async function resetHotkeys(): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return { ...DEFAULT_APP_STATE, hotkeys: { ...DEFAULT_HOTKEYS } };
+  }
+  return invoke<AppStateSnapshot>("reset_hotkeys");
+}
+
+export async function fetchPairingInfo(): Promise<PairingInfo> {
+  if (!isTauriRuntime()) {
+    return { paired: false, token: "", portConflict: false };
+  }
+  return invoke<PairingInfo>("get_pairing_info");
+}
+
+export async function regeneratePairingToken(): Promise<PairingInfo> {
+  if (!isTauriRuntime()) {
+    return { paired: false, token: "", portConflict: false };
+  }
+  return invoke<PairingInfo>("regenerate_pairing_token");
 }
 
 export async function installBrowserExtension(

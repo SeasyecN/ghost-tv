@@ -14,7 +14,10 @@ import {
   FolderOpen,
   Ghost,
   Home,
+  KeyRound,
   Puzzle,
+  RefreshCw,
+  RotateCcw,
   RotateCw,
   ShieldCheck,
   SlidersHorizontal,
@@ -29,6 +32,7 @@ import {
 } from "../adapters/registry";
 import {
   fetchAppState,
+  fetchPairingInfo,
   formatClipboardError,
   formatExtensionInstallError,
   hideWindow,
@@ -36,20 +40,128 @@ import {
   navigateStage,
   playFromClipboard,
   quitApp,
+  regeneratePairingToken,
+  resetHotkeys,
   resetWindowPosition,
   setClickThrough,
   setDrawerOpen,
   startWindowDrag,
   subscribeAppState,
   triggerStageAction,
+  updateHotkeys,
   updateSettings,
 } from "../shared/tauri";
 import {
   DEFAULT_APP_STATE,
   type AppStateSnapshot,
   type BrowserExtensionTarget,
+  type HotkeyField,
 } from "../shared/types";
 import "./chrome.css";
+
+const HOTKEY_FIELDS: ReadonlyArray<{ field: HotkeyField; label: string }> = [
+  { field: "toggleClickThrough", label: "穿透锁定 / 解锁" },
+  { field: "bossKey", label: "老板键隐身 / 呼出" },
+  { field: "playClipboard", label: "一键播剪贴板链接" },
+  { field: "playPause", label: "播放 / 暂停" },
+  { field: "seekBackward", label: "快退 10 秒" },
+  { field: "seekForward", label: "快进 10 秒" },
+  { field: "opacityUp", label: "透明度 +10%" },
+  { field: "opacityDown", label: "透明度 -10%" },
+  { field: "togglePureMode", label: "纯净小电视模式" },
+  { field: "toggleDanmaku", label: "B站弹幕开关" },
+  { field: "toggleMute", label: "静音切换" },
+];
+
+const SPECIAL_CODE_MAP: Record<string, string> = {
+  ArrowLeft: "Left",
+  ArrowRight: "Right",
+  ArrowUp: "Up",
+  ArrowDown: "Down",
+  Space: "Space",
+  Home: "Home",
+  End: "End",
+  PageUp: "PageUp",
+  PageDown: "PageDown",
+  Insert: "Insert",
+  Delete: "Delete",
+  Backquote: "Backquote",
+  Minus: "Minus",
+  Equal: "Equal",
+  BracketLeft: "BracketLeft",
+  BracketRight: "BracketRight",
+  Backslash: "Backslash",
+  Semicolon: "Semicolon",
+  Quote: "Quote",
+  Comma: "Comma",
+  Period: "Period",
+  Slash: "Slash",
+};
+
+function formatRecordedHotkey(event: globalThis.KeyboardEvent): string | null {
+  if (
+    event.key === "Control" ||
+    event.key === "Alt" ||
+    event.key === "Shift" ||
+    event.key === "Meta"
+  ) {
+    return null;
+  }
+
+  let baseKey: string | null = null;
+  if (/^Key[A-Z]$/.test(event.code)) {
+    baseKey = event.code.slice(3);
+  } else if (/^Digit[0-9]$/.test(event.code)) {
+    baseKey = event.code.slice(5);
+  } else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(event.code)) {
+    baseKey = event.code;
+  } else if (event.code in SPECIAL_CODE_MAP) {
+    baseKey = SPECIAL_CODE_MAP[event.code];
+  }
+  if (!baseKey) {
+    return null;
+  }
+
+  const parts: string[] = [];
+  if (event.ctrlKey) parts.push("Ctrl");
+  if (event.altKey) parts.push("Alt");
+  if (event.shiftKey) parts.push("Shift");
+  if (event.metaKey) parts.push("Super");
+
+  const isFunctionKey = /^F\d+$/.test(baseKey);
+  if (parts.length === 0 && !isFunctionKey) {
+    return null;
+  }
+
+  parts.push(baseKey);
+  return parts.join("+");
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall back to execCommand below.
+  }
+
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 export function ChromeApp() {
   const [state, setState] = useState<AppStateSnapshot>(DEFAULT_APP_STATE);
@@ -57,15 +169,24 @@ export function ChromeApp() {
   const [editingUrl, setEditingUrl] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [bookmarkletCopied, setBookmarkletCopied] = useState(false);
+  const [pairingCopied, setPairingCopied] = useState(false);
+  const [pairingStatus, setPairingStatus] = useState<string | null>(null);
+  const [recordingField, setRecordingField] = useState<HotkeyField | null>(
+    null,
+  );
   const [extensionStatus, setExtensionStatus] = useState<string | null>(null);
   const [installingBrowser, setInstallingBrowser] =
     useState<BrowserExtensionTarget | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
+  const pairingTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
+      }
+      if (pairingTimerRef.current !== null) {
+        window.clearTimeout(pairingTimerRef.current);
       }
     };
   }, []);
@@ -92,13 +213,35 @@ export function ChromeApp() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (recordingField !== null) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Escape") {
+          setRecordingField(null);
+          return;
+        }
+        const combo = formatRecordedHotkey(event);
+        if (!combo) {
+          return;
+        }
+        const targetField = recordingField;
+        setRecordingField(null);
+        setNotice(null);
+        void updateHotkeys({
+          ...state.hotkeys,
+          [targetField]: combo,
+        })
+          .then(setState)
+          .catch(() => setNotice("保存快捷键失败，请稍后重试。"));
+        return;
+      }
       if (event.key === "Escape" && state.drawerOpen) {
         void setDrawerOpen(false).then(setState);
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [state.drawerOpen]);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [recordingField, state.drawerOpen, state.hotkeys]);
 
   const displayedUrl = editingUrl
     ? urlInput
@@ -136,31 +279,7 @@ export function ChromeApp() {
   async function handleCopyBookmarklet() {
     setNotice(null);
     const code = buildOneClickBookmarklet({ autoGhost: true });
-    let copied = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(code);
-        copied = true;
-      }
-    } catch {
-      copied = false;
-    }
-
-    if (!copied) {
-      try {
-        const textarea = document.createElement("textarea");
-        textarea.value = code;
-        textarea.setAttribute("readonly", "");
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        document.body.appendChild(textarea);
-        textarea.select();
-        copied = document.execCommand("copy");
-        document.body.removeChild(textarea);
-      } catch {
-        copied = false;
-      }
-    }
+    const copied = await copyTextToClipboard(code);
 
     if (!copied) {
       setNotice("复制书签代码失败，请稍后重试。");
@@ -175,6 +294,77 @@ export function ChromeApp() {
       setBookmarkletCopied(false);
       copiedTimerRef.current = null;
     }, 2000);
+  }
+
+  async function handleCopyPairingToken() {
+    setNotice(null);
+    setPairingStatus(null);
+    try {
+      const info = await fetchPairingInfo();
+      if (!info.paired || !info.token) {
+        setNotice("本地配对凭证尚未生成，请点击「重新生成配对码」。");
+        return;
+      }
+      const copied = await copyTextToClipboard(info.token);
+      if (!copied) {
+        setNotice("复制配对码失败，请稍后重试。");
+        return;
+      }
+      setPairingCopied(true);
+      setPairingStatus(
+        "已复制配对码：仅用于手动解压 zip 的浏览器扩展，勿泄露给陌生网页。",
+      );
+      if (pairingTimerRef.current !== null) {
+        window.clearTimeout(pairingTimerRef.current);
+      }
+      pairingTimerRef.current = window.setTimeout(() => {
+        setPairingCopied(false);
+        pairingTimerRef.current = null;
+      }, 2200);
+    } catch {
+      setNotice("读取配对码失败，请稍后重试。");
+    }
+  }
+
+  async function handleRegeneratePairingToken() {
+    setNotice(null);
+    setPairingStatus(null);
+    try {
+      const info = await regeneratePairingToken();
+      const copied = info.token ? await copyTextToClipboard(info.token) : false;
+      setPairingStatus(
+        copied
+          ? "已重新生成并复制配对码；内置一键安装插件已同步更新，手动 zip 插件请重新粘贴。"
+          : "已重新生成配对码；内置一键安装插件已同步更新，手动 zip 插件请重新复制粘贴。",
+      );
+    } catch {
+      setNotice("重新生成配对码失败，请检查本地应用目录权限。");
+    }
+  }
+
+  async function handleDisableHotkey(field: HotkeyField) {
+    setRecordingField(null);
+    setNotice(null);
+    try {
+      const next = await updateHotkeys({
+        ...state.hotkeys,
+        [field]: "",
+      });
+      setState(next);
+    } catch {
+      setNotice("禁用快捷键失败，请稍后重试。");
+    }
+  }
+
+  async function handleResetHotkeys() {
+    setRecordingField(null);
+    setNotice(null);
+    try {
+      const next = await resetHotkeys();
+      setState(next);
+    } catch {
+      setNotice("恢复默认快捷键失败，请稍后重试。");
+    }
   }
 
   async function handlePlayClipboard() {
@@ -201,19 +391,7 @@ export function ChromeApp() {
     }
   }
 
-  const hotkeyRows = [
-    ["穿透锁定 / 解锁", state.hotkeys.toggleClickThrough],
-    ["老板键隐身 / 呼出", state.hotkeys.bossKey],
-    ["一键播剪贴板链接", state.hotkeys.playClipboard],
-    ["播放 / 暂停", state.hotkeys.playPause],
-    ["快退 10 秒", state.hotkeys.seekBackward],
-    ["快进 10 秒", state.hotkeys.seekForward],
-    ["透明度 +10%", state.hotkeys.opacityUp],
-    ["透明度 -10%", state.hotkeys.opacityDown],
-    ["纯净小电视模式", state.hotkeys.togglePureMode],
-    ["B站弹幕开关", state.hotkeys.toggleDanmaku],
-    ["静音切换", state.hotkeys.toggleMute],
-  ];
+  const conflictSet = new Set(state.hotkeyWarnings);
 
   return (
     <div className="chrome-shell">
@@ -504,22 +682,79 @@ export function ChromeApp() {
             </section>
 
             <section className="panel">
-              <div className="panel-heading">游戏内全局热键（免 Alt-Tab）</div>
+              <div className="panel-heading-row">
+                <div className="panel-heading">游戏内全局热键（点击录键）</div>
+                <button
+                  type="button"
+                  className="inline-link-btn"
+                  title="恢复全部默认 Ctrl+Alt+Shift+* 热键"
+                  onClick={() => void handleResetHotkeys()}
+                >
+                  <RotateCcw size={11} />
+                  恢复默认
+                </button>
+              </div>
               <div className="hotkey-list">
-                {hotkeyRows.map(([label, combo]) => (
-                  <div className="hotkey-item" key={label}>
-                    <span>{label}</span>
-                    <kbd className="kbd">{combo}</kbd>
-                  </div>
-                ))}
+                {HOTKEY_FIELDS.map(({ field, label }) => {
+                  const combo = state.hotkeys[field];
+                  const isRecording = recordingField === field;
+                  const isConflict = conflictSet.has(field);
+                  return (
+                    <div
+                      className={`hotkey-item ${isConflict ? "conflict" : ""}`}
+                      key={field}
+                    >
+                      <span className="hotkey-label">
+                        {label}
+                        {isConflict && (
+                          <span className="hotkey-conflict-tag">冲突</span>
+                        )}
+                      </span>
+                      <div className="hotkey-controls">
+                        <button
+                          type="button"
+                          className={`kbd-btn ${isRecording ? "recording" : ""} ${isConflict ? "conflict" : ""} ${!combo ? "disabled" : ""}`}
+                          title={
+                            isRecording
+                              ? "按组合键完成录制，按 Esc 取消"
+                              : "点击后按下新的组合键"
+                          }
+                          onClick={() =>
+                            setRecordingField(isRecording ? null : field)
+                          }
+                        >
+                          {isRecording
+                            ? "按键中...(Esc)"
+                            : combo || "已禁用"}
+                        </button>
+                        {combo && (
+                          <button
+                            type="button"
+                            className="hotkey-clear-btn"
+                            title="禁用此热键"
+                            onClick={() => void handleDisableHotkey(field)}
+                          >
+                            禁用
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
               {state.hotkeyWarnings.length > 0 && (
                 <div className="warning-box">
-                  部分快捷键可能与其他软件冲突，可通过系统托盘菜单随时操作。
+                  标红热键可能与其他软件冲突或格式无效，点击对应按钮即可重新录键或禁用，也可通过系统托盘菜单随时操作。
                 </div>
               )}
             </section>
           </div>
+
+          {state.handoffPortConflict && (
+            <div className="warning-box">
+              本地直连端口 17892 已被其他程序占用，为保护登录态安全已停止直连接收 Cookie。关闭占用程序并重启 GhostTV 即可恢复；期间仍可使用剪贴板热键或 ghosttv:// 播放。
+            </div>
+          )}
 
           <section className="panel">
             <div className="panel-heading">一键摸鱼 · 浏览器直连</div>
@@ -588,9 +823,39 @@ export function ChromeApp() {
                 onClick={() => void handlePlayClipboard()}
               >
                 <ClipboardPaste size={13} />
-                直接播剪贴板链接 ({state.hotkeys.playClipboard})
+                直接播剪贴板链接 ({state.hotkeys.playClipboard || "已禁用"})
               </button>
             </div>
+            <div className="drawer-actions">
+              <button
+                type="button"
+                className={`secondary-btn ${pairingCopied ? "copied" : ""}`}
+                onClick={() => void handleCopyPairingToken()}
+              >
+                {pairingCopied ? (
+                  <>
+                    <Check size={13} />
+                    已复制配对码 ✓
+                  </>
+                ) : (
+                  <>
+                    <KeyRound size={13} />
+                    复制配对码（手动 zip 插件）
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => void handleRegeneratePairingToken()}
+              >
+                <RefreshCw size={13} />
+                重新生成配对码
+              </button>
+            </div>
+            {pairingStatus && (
+              <div className="install-status-box">{pairingStatus}</div>
+            )}
           </section>
 
           <section className="panel">
