@@ -19,12 +19,33 @@ pub enum HotkeyAction {
     PlayClipboard,
 }
 
+impl HotkeyAction {
+    pub fn key_name(self) -> &'static str {
+        match self {
+            Self::ToggleClickThrough => "toggleClickThrough",
+            Self::BossKey => "bossKey",
+            Self::PlayPause => "playPause",
+            Self::SeekBackward => "seekBackward",
+            Self::SeekForward => "seekForward",
+            Self::OpacityUp => "opacityUp",
+            Self::OpacityDown => "opacityDown",
+            Self::TogglePureMode => "togglePureMode",
+            Self::ToggleDanmaku => "toggleDanmaku",
+            Self::ToggleMute => "toggleMute",
+            Self::PlayClipboard => "playClipboard",
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct HotkeyRegistry {
     bindings: Mutex<HashMap<u32, HotkeyAction>>,
 }
 
 impl HotkeyRegistry {
+    /// Registers all non-empty shortcuts in `map`.
+    /// Returns the camelCase action keys (e.g. `"toggleClickThrough"`) that failed to parse
+    /// or conflicted with another application, without leaking raw OS error strings.
     pub fn register_all(&self, app: &AppHandle, map: &HotkeyMap) -> Vec<String> {
         let manager = app.global_shortcut();
         let _ = manager.unregister_all();
@@ -44,7 +65,7 @@ impl HotkeyRegistry {
         ];
 
         let mut next_map = HashMap::new();
-        let mut warnings = Vec::new();
+        let mut conflicts = Vec::new();
 
         for (combo, action) in entries {
             let trimmed = combo.trim();
@@ -53,14 +74,18 @@ impl HotkeyRegistry {
             }
             match trimmed.parse::<Shortcut>() {
                 Ok(shortcut) => {
-                    if let Err(err) = manager.register(shortcut) {
-                        warnings.push(format!("{trimmed}: {err}"));
+                    if next_map.contains_key(&shortcut.id()) {
+                        conflicts.push(action.key_name().to_string());
+                        continue;
+                    }
+                    if manager.register(shortcut).is_err() {
+                        conflicts.push(action.key_name().to_string());
                     } else {
                         next_map.insert(shortcut.id(), action);
                     }
                 }
-                Err(err) => {
-                    warnings.push(format!("invalid shortcut '{trimmed}': {err}"));
+                Err(_) => {
+                    conflicts.push(action.key_name().to_string());
                 }
             }
         }
@@ -68,7 +93,7 @@ impl HotkeyRegistry {
         if let Ok(mut guard) = self.bindings.lock() {
             *guard = next_map;
         }
-        warnings
+        conflicts
     }
 
     pub fn lookup(&self, shortcut: &Shortcut) -> Option<HotkeyAction> {

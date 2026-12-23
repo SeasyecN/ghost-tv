@@ -4,6 +4,7 @@ mod hotkeys;
 mod overlay;
 mod protocol;
 
+use crate::handoff::HandoffAuth;
 use crate::hotkeys::{HotkeyAction, HotkeyRegistry};
 #[cfg(windows)]
 use crate::overlay::webview_memory::WEBVIEW2_BROWSER_ARGS;
@@ -15,10 +16,11 @@ use ghost_core::deeplink::{
 };
 use ghost_core::layout::{compute_dual_layout, snap_window_to_monitor, IntRect, LayoutMode};
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
@@ -36,6 +38,9 @@ const STAGE_WEBVIEW_LABEL: &str = "stage";
 const STATE_EVENT: &str = "ghosttv://state";
 const STAGE_BRIDGE_JS: &str = include_str!("../generated/stage-bridge.js");
 const OAUTH_HOSTS: &[&str] = &["passport.bilibili.com", "accounts.google.com", "id.twitch.tv"];
+const REQUEST_DEDUP_MAX: usize = 64;
+const REQUEST_DEDUP_TTL: Duration = Duration::from_secs(60);
+const MAIN_THREAD_DISPATCH_TIMEOUT: Duration = Duration::from_millis(2_500);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +60,16 @@ pub struct AppStateSnapshot {
     pub dodge_opacity: f64,
     pub hotkeys: HotkeyMap,
     pub hotkey_warnings: Vec<String>,
+    /// True when `127.0.0.1:17892` could not be bound on startup.
+    pub handoff_port_conflict: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairingInfo {
+    pub paired: bool,
+    pub token: String,
+    pub port_conflict: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -69,26 +84,130 @@ pub struct SettingsPatch {
     pub boss_pause_media: Option<bool>,
 }
 
+#[derive(Debug, Clone)]
+struct PendingSeek {
+    target_url: String,
+    seconds: u32,
+    nav_gen: u64,
+    navigation_id: Option<u64>,
+}
+
+struct DedupEntry {
+    id: String,
+    seen_at: Instant,
+    cookies_applied: bool,
+}
+
+#[derive(Default)]
+struct RequestDeduper {
+    entries: VecDeque<DedupEntry>,
+}
+
+impl RequestDeduper {
+    fn prune(&mut self, now: Instant) {
+        while let Some(front) = self.entries.front() {
+            if now.duration_since(front.seen_at) > REQUEST_DEDUP_TTL {
+                self.entries.pop_front();
+            } else {
+                break;
+            }
+        }
+        while self.entries.len() > REQUEST_DEDUP_MAX {
+            self.entries.pop_front();
+        }
+    }
+
+    /// Returns `true` if a `ghosttv://` deep link with this `request_id` should be skipped.
+    fn record_deeplink(&mut self, request_id: Option<&str>) -> bool {
+        let Some(id) = request_id else {
+            return false;
+        };
+        let now = Instant::now();
+        self.prune(now);
+        if self.entries.iter().any(|e| e.id == id) {
+            return true;
+        }
+        self.entries.push_back(DedupEntry {
+            id: id.to_string(),
+            seen_at: now,
+            cookies_applied: false,
+        });
+        false
+    }
+
+    /// Checks whether an HTTP handoff with `request_id` is a duplicate.
+    /// Allows a cold-start cookie follow-up (`has_cookies == true`) after a cookie-less
+    /// `ghosttv://` deep link with the same `request_id`, while blocking duplicate POSTs.
+    fn record_http_handoff(&mut self, request_id: Option<&str>, has_cookies: bool) -> bool {
+        let Some(id) = request_id else {
+            return false;
+        };
+        let now = Instant::now();
+        self.prune(now);
+        if let Some(entry) = self.entries.iter_mut().find(|e| e.id == id) {
+            if entry.cookies_applied || !has_cookies {
+                return true;
+            }
+            entry.cookies_applied = true;
+            entry.seen_at = now;
+            return false;
+        }
+        self.entries.push_back(DedupEntry {
+            id: id.to_string(),
+            seen_at: now,
+            cookies_applied: has_cookies,
+        });
+        false
+    }
+}
+
+#[derive(Default)]
+struct SlotSuspendState {
+    suspended: bool,
+    suspending: bool,
+    gen: u64,
+}
+
+#[derive(Clone, Copy)]
+enum WebviewSlot {
+    Chrome,
+    Stage,
+}
+
 struct RuntimeState {
     config: GhostConfig,
     config_path: PathBuf,
+    pairing_token_path: PathBuf,
     current_url: String,
     is_local_stage: bool,
     click_through: bool,
     drawer_open: bool,
     visible: bool,
-    chrome_suspended: bool,
-    stage_suspended: bool,
-    pending_seek: Option<u32>,
+    visibility_seq: u64,
+    chrome_suspend: SlotSuspendState,
+    stage_suspend: SlotSuspendState,
+    nav_gen: u64,
+    pending_seek: Option<PendingSeek>,
+    deduper: RequestDeduper,
     hotkey_warnings: Vec<String>,
+    handoff_port_conflict: bool,
+}
+
+impl RuntimeState {
+    fn slot_suspend_mut(&mut self, slot: WebviewSlot) -> &mut SlotSuspendState {
+        match slot {
+            WebviewSlot::Chrome => &mut self.chrome_suspend,
+            WebviewSlot::Stage => &mut self.stage_suspend,
+        }
+    }
 }
 
 struct AppState {
     runtime: Mutex<RuntimeState>,
     overlay: OverlayEngine,
+    handoff_auth: HandoffAuth,
     snapping: AtomicBool,
     geometry_seq: AtomicU64,
-    visibility_seq: AtomicU64,
 }
 
 impl AppState {
@@ -110,6 +229,7 @@ impl AppState {
             dodge_opacity: rt.config.dodge_opacity,
             hotkeys: rt.config.hotkeys.clone(),
             hotkey_warnings: rt.hotkey_warnings.clone(),
+            handoff_port_conflict: rt.handoff_port_conflict,
         }
     }
 
@@ -125,22 +245,40 @@ impl AppState {
         }
     }
 
-    fn layout_mode(&self) -> LayoutMode {
-        let rt = self.runtime.lock().expect("runtime lock");
-        if rt.click_through {
-            LayoutMode::GhostLocked
-        } else if rt.drawer_open {
-            LayoutMode::DrawerExpanded
-        } else {
-            LayoutMode::Interactive
-        }
-    }
-
     fn save_config(&self) {
         if let Ok(rt) = self.runtime.lock() {
             let _ = rt.config.save_to_path(&rt.config_path);
         }
     }
+}
+
+fn urls_match_for_seek(expected: &str, actual: &str) -> bool {
+    let Ok(exp) = Url::parse(expected) else {
+        return false;
+    };
+    let Ok(act) = Url::parse(actual) else {
+        return false;
+    };
+    exp.scheme() == act.scheme()
+        && exp.host_str() == act.host_str()
+        && exp.port_or_known_default() == act.port_or_known_default()
+        && exp.path() == act.path()
+}
+
+fn run_on_main_sync<T, F>(app: &AppHandle, work: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(&AppHandle) -> T + Send + 'static,
+{
+    let (tx, rx) = std::sync::mpsc::sync_channel::<T>(1);
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let result = work(&handle);
+        let _ = tx.send(result);
+    })
+    .map_err(|_| "操作分发失败，请稍后重试。".to_string())?;
+    rx.recv_timeout(MAIN_THREAD_DISPATCH_TIMEOUT)
+        .map_err(|_| "操作响应超时，请稍后重试。".to_string())
 }
 
 fn emit_state(app: &AppHandle) {
@@ -155,6 +293,72 @@ fn emit_state(app: &AppHandle) {
     }
 }
 
+fn request_slot_suspend(app: &AppHandle, slot: WebviewSlot, webview: &tauri::Webview) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let suspend_gen = {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        let slot_state = rt.slot_suspend_mut(slot);
+        if slot_state.suspended || slot_state.suspending {
+            None
+        } else {
+            slot_state.suspending = true;
+            slot_state.gen = slot_state.gen.wrapping_add(1);
+            Some(slot_state.gen)
+        }
+    };
+
+    let Some(gen) = suspend_gen else {
+        let _ = webview.hide();
+        return;
+    };
+
+    let app_cb = app.clone();
+    suspend_webview(webview, move |succeeded| {
+        let app_main = app_cb.clone();
+        let _ = app_cb.run_on_main_thread(move || {
+            let Some(state) = app_main.try_state::<AppState>() else {
+                return;
+            };
+            let mut rt = state.runtime.lock().expect("runtime lock");
+            let slot_state = rt.slot_suspend_mut(slot);
+            if slot_state.gen == gen {
+                slot_state.suspending = false;
+                slot_state.suspended = succeeded;
+            }
+        });
+    });
+}
+
+fn request_slot_resume(
+    app: &AppHandle,
+    slot: WebviewSlot,
+    webview: &tauri::Webview,
+    keep_low_memory: bool,
+) {
+    let Some(state) = app.try_state::<AppState>() else {
+        let _ = webview.show();
+        return;
+    };
+    let should_resume = {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        let slot_state = rt.slot_suspend_mut(slot);
+        slot_state.gen = slot_state.gen.wrapping_add(1);
+        let was_active = slot_state.suspended || slot_state.suspending;
+        slot_state.suspended = false;
+        slot_state.suspending = false;
+        was_active
+    };
+
+    if should_resume {
+        resume_webview(webview, keep_low_memory, true);
+    } else {
+        let _ = webview.show();
+    }
+}
+
+/// Must run strictly on the main thread.
 fn sync_dual_webview_layout(app: &AppHandle) {
     let Some(window) = app.get_window(MAIN_WINDOW_LABEL) else {
         return;
@@ -167,42 +371,26 @@ fn sync_dual_webview_layout(app: &AppHandle) {
     };
     let scale = window.scale_factor().unwrap_or(1.0);
     let logical_size = inner_size.to_logical::<f64>(scale);
-    let visible = state.runtime.lock().expect("runtime lock").visible;
-    let layout = compute_dual_layout(logical_size.width, logical_size.height, state.layout_mode());
+    let (visible, mode) = {
+        let rt = state.runtime.lock().expect("runtime lock");
+        let mode = if rt.click_through {
+            LayoutMode::GhostLocked
+        } else if rt.drawer_open {
+            LayoutMode::DrawerExpanded
+        } else {
+            LayoutMode::Interactive
+        };
+        (rt.visible, mode)
+    };
+    let layout = compute_dual_layout(logical_size.width, logical_size.height, mode);
 
     if let Some(chrome) = app.get_webview(CHROME_WEBVIEW_LABEL) {
         if layout.chrome.height <= 0.0 || !visible {
-            let should_suspend = {
-                let mut rt = state.runtime.lock().expect("runtime lock");
-                if !rt.chrome_suspended {
-                    rt.chrome_suspended = true;
-                    true
-                } else {
-                    false
-                }
-            };
-            if should_suspend {
-                suspend_webview(&chrome);
-            } else {
-                let _ = chrome.hide();
-            }
+            request_slot_suspend(app, WebviewSlot::Chrome, &chrome);
         } else {
             let _ = chrome.set_position(LogicalPosition::new(layout.chrome.x, layout.chrome.y));
             let _ = chrome.set_size(LogicalSize::new(layout.chrome.width, layout.chrome.height));
-            let should_resume = {
-                let mut rt = state.runtime.lock().expect("runtime lock");
-                if rt.chrome_suspended {
-                    rt.chrome_suspended = false;
-                    true
-                } else {
-                    false
-                }
-            };
-            if should_resume {
-                resume_webview(&chrome, true, true);
-            } else {
-                let _ = chrome.show();
-            }
+            request_slot_resume(app, WebviewSlot::Chrome, &chrome, true);
         }
     }
     if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
@@ -211,20 +399,7 @@ fn sync_dual_webview_layout(app: &AppHandle) {
         } else if visible {
             let _ = stage.set_position(LogicalPosition::new(layout.stage.x, layout.stage.y));
             let _ = stage.set_size(LogicalSize::new(layout.stage.width, layout.stage.height));
-            let should_resume = {
-                let mut rt = state.runtime.lock().expect("runtime lock");
-                if rt.stage_suspended {
-                    rt.stage_suspended = false;
-                    true
-                } else {
-                    false
-                }
-            };
-            if should_resume {
-                resume_webview(&stage, false, true);
-            } else {
-                let _ = stage.show();
-            }
+            request_slot_resume(app, WebviewSlot::Stage, &stage, false);
         }
     }
 }
@@ -254,17 +429,19 @@ fn sync_stage_pure_mode(app: &AppHandle, enabled: bool, silent: bool) {
     );
 }
 
-fn apply_click_through(app: &AppHandle, enabled: bool) {
+/// Must run strictly on the main thread.
+fn apply_click_through(app: &AppHandle, enabled: bool, show_toast_if_changed: bool) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
-    let unlock_combo = {
+    let (changed, unlock_combo) = {
         let mut rt = state.runtime.lock().expect("runtime lock");
+        let changed = rt.click_through != enabled;
         rt.click_through = enabled;
         if enabled {
             rt.drawer_open = false;
         }
-        rt.config.hotkeys.toggle_click_through.clone()
+        (changed, rt.config.hotkeys.toggle_click_through.clone())
     };
 
     if let Some(window) = app.get_window(MAIN_WINDOW_LABEL) {
@@ -273,13 +450,20 @@ fn apply_click_through(app: &AppHandle, enabled: bool) {
     sync_dual_webview_layout(app);
     emit_state(app);
 
-    if enabled {
-        show_stage_toast(app, &format!("Ghost Locked ({unlock_combo} to unlock)"));
-    } else {
-        show_stage_toast(app, "Interactive Mode");
+    if show_toast_if_changed && changed {
+        if enabled {
+            if unlock_combo.trim().is_empty() {
+                show_stage_toast(app, "Ghost Locked (use tray menu to unlock)");
+            } else {
+                show_stage_toast(app, &format!("Ghost Locked ({unlock_combo} to unlock)"));
+            }
+        } else {
+            show_stage_toast(app, "Interactive Mode");
+        }
     }
 }
 
+/// Must run strictly on the main thread.
 fn show_main_window(app: &AppHandle, resume_boss_media: bool) {
     let Some(window) = app.get_window(MAIN_WINDOW_LABEL) else {
         return;
@@ -290,39 +474,22 @@ fn show_main_window(app: &AppHandle, resume_boss_media: bool) {
         return;
     };
 
-    // Cancel any pending delayed stage suspend queued during hide.
-    state.visibility_seq.fetch_add(1, Ordering::Relaxed);
-
-    let (was_hidden, boss_pause_media, resume_stage, resume_chrome) = {
+    let (was_hidden, boss_pause_media, should_resume_chrome) = {
         let mut rt = state.runtime.lock().expect("runtime lock");
         let was_hidden = !rt.visible;
         rt.visible = true;
-        let resume_stage = rt.stage_suspended;
-        if resume_stage {
-            rt.stage_suspended = false;
-        }
-        let resume_chrome = !rt.click_through && rt.chrome_suspended;
-        if resume_chrome {
-            rt.chrome_suspended = false;
-        }
-        (
-            was_hidden,
-            rt.config.boss_pause_media,
-            resume_stage,
-            resume_chrome,
-        )
+        // Cancel any pending delayed stage suspend queued during hide.
+        rt.visibility_seq = rt.visibility_seq.wrapping_add(1);
+        let should_resume_chrome = !rt.click_through;
+        (was_hidden, rt.config.boss_pause_media, should_resume_chrome)
     };
 
     if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
-        if resume_stage {
-            resume_webview(&stage, false, true);
-        } else {
-            let _ = stage.show();
-        }
+        request_slot_resume(app, WebviewSlot::Stage, &stage, false);
     }
-    if resume_chrome {
+    if should_resume_chrome {
         if let Some(chrome) = app.get_webview(CHROME_WEBVIEW_LABEL) {
-            resume_webview(&chrome, true, true);
+            request_slot_resume(app, WebviewSlot::Chrome, &chrome, true);
         }
     }
 
@@ -341,6 +508,7 @@ fn show_main_window(app: &AppHandle, resume_boss_media: bool) {
     emit_state(app);
 }
 
+/// Must run strictly on the main thread.
 fn hide_main_window(app: &AppHandle) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
@@ -349,18 +517,19 @@ fn hide_main_window(app: &AppHandle) {
         return;
     };
 
-    let seq = state.visibility_seq.fetch_add(1, Ordering::Relaxed) + 1;
-    let (boss_pause_media, suspend_chrome) = {
+    // Only advance visibility_seq on an actual visible -> hidden transition so repeated hide calls
+    // cannot cancel an already-scheduled stage suspend task.
+    let Some((seq, boss_pause_media)) = ({
         let mut rt = state.runtime.lock().expect("runtime lock");
         if !rt.visible {
-            return;
+            None
+        } else {
+            rt.visible = false;
+            rt.visibility_seq = rt.visibility_seq.wrapping_add(1);
+            Some((rt.visibility_seq, rt.config.boss_pause_media))
         }
-        rt.visible = false;
-        let suspend_chrome = !rt.chrome_suspended;
-        if suspend_chrome {
-            rt.chrome_suspended = true;
-        }
-        (rt.config.boss_pause_media, suspend_chrome)
+    }) else {
+        return;
     };
 
     if boss_pause_media {
@@ -369,10 +538,8 @@ fn hide_main_window(app: &AppHandle) {
             "window.__GHOST_TV__ && window.__GHOST_TV__.pauseForBoss();",
         );
     }
-    if suspend_chrome {
-        if let Some(chrome) = app.get_webview(CHROME_WEBVIEW_LABEL) {
-            suspend_webview(&chrome);
-        }
+    if let Some(chrome) = app.get_webview(CHROME_WEBVIEW_LABEL) {
+        request_slot_suspend(app, WebviewSlot::Chrome, &chrome);
     }
     let _ = window.hide();
     state.overlay.update_control(&window, state.overlay_control());
@@ -383,32 +550,18 @@ fn hide_main_window(app: &AppHandle) {
         std::thread::spawn(move || {
             // Give pauseForBoss() time to run in JS before requesting WebView2 suspension.
             std::thread::sleep(Duration::from_millis(150));
-            let Some(state) = handle.try_state::<AppState>() else {
-                return;
-            };
-            if state.visibility_seq.load(Ordering::Relaxed) != seq {
-                return;
-            }
             let app_for_main = handle.clone();
             let _ = handle.run_on_main_thread(move || {
                 let Some(state) = app_for_main.try_state::<AppState>() else {
                     return;
                 };
-                if state.visibility_seq.load(Ordering::Relaxed) != seq {
-                    return;
-                }
                 let should_suspend = {
-                    let mut rt = state.runtime.lock().expect("runtime lock");
-                    if !rt.visible && rt.config.boss_pause_media && !rt.stage_suspended {
-                        rt.stage_suspended = true;
-                        true
-                    } else {
-                        false
-                    }
+                    let rt = state.runtime.lock().expect("runtime lock");
+                    rt.visibility_seq == seq && !rt.visible && rt.config.boss_pause_media
                 };
                 if should_suspend {
                     if let Some(stage) = app_for_main.get_webview(STAGE_WEBVIEW_LABEL) {
-                        suspend_webview(&stage);
+                        request_slot_suspend(&app_for_main, WebviewSlot::Stage, &stage);
                     }
                 }
             });
@@ -428,15 +581,84 @@ fn toggle_boss_visibility(app: &AppHandle) {
     }
 }
 
+/// Must run strictly on the main thread.
+fn navigate_stage_on_main(app: &AppHandle, url: String) -> Result<AppStateSnapshot, String> {
+    let trimmed = url.trim();
+    let state = app.state::<AppState>();
+
+    if trimmed.is_empty() || trimmed == "ghosttv://home" {
+        let target = local_stage_url();
+        {
+            let mut rt = state.runtime.lock().expect("runtime lock");
+            rt.nav_gen = rt.nav_gen.wrapping_add(1);
+            rt.pending_seek = None;
+        }
+        if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
+            stage
+                .navigate(target)
+                .map_err(|_| "Could not load the GhostTV home screen.".to_string())?;
+        }
+        {
+            let mut rt = state.runtime.lock().expect("runtime lock");
+            rt.current_url = "ghosttv://home".into();
+            rt.is_local_stage = true;
+            rt.drawer_open = false;
+        }
+        sync_dual_webview_layout(app);
+        emit_state(app);
+        return Ok(state.snapshot());
+    }
+
+    let parsed = Url::parse(trimmed)
+        .map_err(|_| "Please enter a valid http:// or https:// address.".to_string())?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err("Only HTTP and HTTPS video links are supported.".into());
+    }
+
+    {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        rt.nav_gen = rt.nav_gen.wrapping_add(1);
+        rt.pending_seek = None;
+    }
+
+    if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
+        stage
+            .navigate(parsed.clone())
+            .map_err(|_| "Failed to open this video page.".to_string())?;
+    }
+
+    {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        rt.current_url = parsed.to_string();
+        rt.config.last_url = parsed.to_string();
+        rt.is_local_stage = false;
+        rt.drawer_open = false;
+    }
+    state.save_config();
+    sync_dual_webview_layout(app);
+    emit_state(app);
+    Ok(state.snapshot())
+}
+
+/// Must run strictly on the main thread.
 fn apply_deep_link(
     app: &AppHandle,
     req: DeepLinkRequest,
     toast: Option<&str>,
+    dedup_deeplink: bool,
 ) -> Result<AppStateSnapshot, String> {
     let parsed = Url::parse(&req.url)
         .map_err(|_| "Please enter a valid http:// or https:// address.".to_string())?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
         return Err("Only HTTP and HTTPS video links are supported.".into());
+    }
+
+    let state = app.state::<AppState>();
+    if dedup_deeplink {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        if rt.deduper.record_deeplink(req.request_id.as_deref()) {
+            return Ok(state.snapshot());
+        }
     }
 
     show_main_window(app, false);
@@ -445,16 +667,26 @@ fn apply_deep_link(
         show_stage_toast(app, message);
     }
 
-    let state = app.state::<AppState>();
-    {
+    let url_str = parsed.to_string();
+    let nav_gen = {
         let mut rt = state.runtime.lock().expect("runtime lock");
-        rt.pending_seek = req.start_seconds;
-    }
+        rt.nav_gen = rt.nav_gen.wrapping_add(1);
+        let gen = rt.nav_gen;
+        rt.pending_seek = req.start_seconds.map(|seconds| PendingSeek {
+            target_url: url_str.clone(),
+            seconds,
+            nav_gen: gen,
+            navigation_id: None,
+        });
+        gen
+    };
 
     if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
-        if stage.navigate(parsed.clone()).is_err() {
+        if stage.navigate(parsed).is_err() {
             if let Ok(mut rt) = state.runtime.lock() {
-                rt.pending_seek = None;
+                if rt.pending_seek.as_ref().is_some_and(|p| p.nav_gen == nav_gen) {
+                    rt.pending_seek = None;
+                }
             }
             return Err("Failed to open this video page.".to_string());
         }
@@ -463,22 +695,15 @@ fn apply_deep_link(
     {
         let mut rt = state.runtime.lock().expect("runtime lock");
         rt.visible = true;
-        rt.current_url = parsed.to_string();
-        rt.config.last_url = parsed.to_string();
+        rt.current_url = url_str.clone();
+        rt.config.last_url = url_str;
         rt.is_local_stage = false;
         rt.drawer_open = false;
     }
     state.save_config();
 
-    if req.auto_ghost {
-        apply_click_through(app, true);
-    } else {
-        if let Some(window) = app.get_window(MAIN_WINDOW_LABEL) {
-            state.overlay.update_control(&window, state.overlay_control());
-        }
-        sync_dual_webview_layout(app);
-        emit_state(app);
-    }
+    // Explicitly apply target lock state even when false so switching to window mode unlocks Ghost.
+    apply_click_through(app, req.auto_ghost, true);
 
     Ok(state.snapshot())
 }
@@ -493,21 +718,39 @@ fn apply_handoff(
         return Err("Only HTTP and HTTPS video links are supported.".into());
     }
 
+    let has_cookies = !handoff.cookies.is_empty();
+    let is_duplicate = {
+        let state = app.state::<AppState>();
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        rt.deduper
+            .record_http_handoff(handoff.request_id.as_deref(), has_cookies)
+    };
+    if is_duplicate {
+        return Ok(handoff::duplicate_outcome());
+    }
+
     let cookies_rejected = handoff.cookies_rejected;
     let url_str = parsed.to_string();
     let req = DeepLinkRequest {
         url: url_str.clone(),
         start_seconds: handoff.start_seconds,
         auto_ghost: handoff.auto_ghost,
+        request_id: handoff.request_id,
     };
 
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let cancelled_main = Arc::clone(&cancelled);
+
     #[cfg(windows)]
-    if !handoff.cookies.is_empty() {
-        let (tx, rx) = std::sync::mpsc::sync_channel::<Result<usize, String>>(1);
+    if has_cookies {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Result<(usize, usize), String>>(1);
         let tx_err = tx.clone();
         let handle = app.clone();
         let cookies = handoff.cookies;
         let run_res = app.run_on_main_thread(move || {
+            if cancelled_main.load(Ordering::Acquire) {
+                return;
+            }
             show_main_window(&handle, false);
 
             let Some(stage) = handle.get_webview(STAGE_WEBVIEW_LABEL) else {
@@ -515,42 +758,76 @@ fn apply_handoff(
                 return;
             };
 
+            let current_url = stage.url().ok().map(|u| u.to_string());
             let state = handle.state::<AppState>();
-            {
+            let nav_gen = {
                 let mut rt = state.runtime.lock().expect("runtime lock");
                 rt.visible = true;
                 rt.current_url = url_str.clone();
                 rt.config.last_url = url_str.clone();
                 rt.is_local_stage = false;
                 rt.drawer_open = false;
-                rt.pending_seek = req.start_seconds;
-            }
+                rt.nav_gen = rt.nav_gen.wrapping_add(1);
+                let gen = rt.nav_gen;
+                rt.pending_seek = req.start_seconds.map(|seconds| PendingSeek {
+                    target_url: url_str.clone(),
+                    seconds,
+                    nav_gen: gen,
+                    navigation_id: None,
+                });
+                gen
+            };
             state.save_config();
 
-            handoff::enqueue_cookies_and_navigate(&stage, url_str, cookies, tx);
-
-            if req.auto_ghost {
-                apply_click_through(&handle, true);
-            } else {
-                if let Some(window) = handle.get_window(MAIN_WINDOW_LABEL) {
-                    state.overlay.update_control(&window, state.overlay_control());
+            let (inner_tx, inner_rx) =
+                std::sync::mpsc::sync_channel::<Result<(usize, usize), String>>(1);
+            handoff::enqueue_cookies_and_navigate(
+                &stage,
+                current_url,
+                url_str,
+                cookies,
+                inner_tx,
+            );
+            // Forward inner result immediately without blocking the main thread.
+            let handle_cleanup = handle.clone();
+            let tx_forward = tx.clone();
+            std::thread::spawn(move || {
+                let res = inner_rx
+                    .recv_timeout(handoff::DISPATCH_TIMEOUT)
+                    .unwrap_or_else(|_| Err("Timed out waiting for WebView2 handoff.".into()));
+                if res.is_err() {
+                    if let Some(st) = handle_cleanup.try_state::<AppState>() {
+                        if let Ok(mut rt) = st.runtime.lock() {
+                            if rt.pending_seek.as_ref().is_some_and(|p| p.nav_gen == nav_gen) {
+                                rt.pending_seek = None;
+                            }
+                        }
+                    }
                 }
-                sync_dual_webview_layout(&handle);
-                emit_state(&handle);
-            }
+                let _ = tx_forward.send(res);
+            });
+
+            apply_click_through(&handle, req.auto_ghost, true);
         });
 
         if run_res.is_err() {
             let _ = tx_err.send(Err("Failed to dispatch handoff.".into()));
         }
 
-        let applied = rx
-            .recv_timeout(handoff::DISPATCH_TIMEOUT)
-            .map_err(|_| "Timed out waiting for WebView2 handoff.".to_string())??;
+        let (applied, failed) = match rx.recv_timeout(handoff::DISPATCH_TIMEOUT) {
+            Ok(Ok(counts)) => counts,
+            Ok(Err(err)) => return Err(err),
+            Err(_) => {
+                cancelled.store(true, Ordering::Release);
+                return Err("Timed out waiting for WebView2 handoff.".to_string());
+            }
+        };
 
         return Ok(handoff::HandoffOutcome {
             cookies_applied: applied,
             cookies_rejected,
+            cookies_failed: failed,
+            duplicate: false,
         });
     }
 
@@ -562,20 +839,30 @@ fn apply_handoff(
     let skipped = 0usize;
 
     app.run_on_main_thread(move || {
-        let res = apply_deep_link(&handle, req, None).map(|_| ());
+        if cancelled_main.load(Ordering::Acquire) {
+            return;
+        }
+        let res = apply_deep_link(&handle, req, None, false).map(|_| ());
         let _ = tx.send(res);
     })
     .map_err(|_| "Failed to dispatch handoff.".to_string())?;
 
-    rx.recv_timeout(Duration::from_millis(2_500))
-        .map_err(|_| "Timed out waiting for handoff.".to_string())??;
-
-    Ok(handoff::HandoffOutcome {
-        cookies_applied: 0,
-        cookies_rejected: cookies_rejected + skipped,
-    })
+    match rx.recv_timeout(MAIN_THREAD_DISPATCH_TIMEOUT) {
+        Ok(Ok(())) => Ok(handoff::HandoffOutcome {
+            cookies_applied: 0,
+            cookies_rejected: cookies_rejected + skipped,
+            cookies_failed: 0,
+            duplicate: false,
+        }),
+        Ok(Err(err)) => Err(err),
+        Err(_) => {
+            cancelled.store(true, Ordering::Release);
+            Err("Timed out waiting for handoff.".to_string())
+        }
+    }
 }
 
+/// Must run strictly on the main thread.
 fn open_from_clipboard(app: &AppHandle) -> Result<AppStateSnapshot, String> {
     let raw = app.clipboard().read_text().unwrap_or_default();
     let request = parse_deep_link(&raw).or_else(|| {
@@ -583,14 +870,15 @@ fn open_from_clipboard(app: &AppHandle) -> Result<AppStateSnapshot, String> {
             url,
             start_seconds: None,
             auto_ghost: false,
+            request_id: None,
         })
     });
 
     match request {
-        Some(req) => apply_deep_link(app, req, Some("Opening from clipboard")),
+        Some(req) => apply_deep_link(app, req, Some("Opening from clipboard"), true),
         None => {
             show_stage_toast(app, "No video link in clipboard");
-            Err("No video link in clipboard.".into())
+            Err("剪贴板中未检测到可播放的视频链接，请先复制 B站 / YouTube / Twitch 链接或 BV 号。".into())
         }
     }
 }
@@ -600,7 +888,7 @@ fn handle_single_instance(app: &AppHandle, args: Vec<String>) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(req) = extract_deep_link_from_args(&args) {
-            let _ = apply_deep_link(&handle, req, None);
+            let _ = apply_deep_link(&handle, req, None, true);
             return;
         }
         show_main_window(&handle, true);
@@ -623,7 +911,10 @@ fn adjust_opacity(app: &AppHandle, delta: f64) {
     }
     state.save_config();
     emit_state(app);
-    show_stage_toast(app, &format!("Opacity {}%", (next_opacity * 100.0).round() as i32));
+    show_stage_toast(
+        app,
+        &format!("Opacity {}%", (next_opacity * 100.0).round() as i32),
+    );
 }
 
 fn handle_hotkey(app: &AppHandle, action: HotkeyAction) {
@@ -631,7 +922,7 @@ fn handle_hotkey(app: &AppHandle, action: HotkeyAction) {
         HotkeyAction::ToggleClickThrough => {
             if let Some(state) = app.try_state::<AppState>() {
                 let next = !state.runtime.lock().expect("runtime lock").click_through;
-                apply_click_through(app, next);
+                apply_click_through(app, next, true);
             }
         }
         HotkeyAction::BossKey => toggle_boss_visibility(app),
@@ -666,7 +957,7 @@ fn handle_hotkey(app: &AppHandle, action: HotkeyAction) {
         }
         HotkeyAction::PlayClipboard => {
             let handle = app.clone();
-            tauri::async_runtime::spawn(async move {
+            let _ = app.run_on_main_thread(move || {
                 let _ = open_from_clipboard(&handle);
             });
         }
@@ -697,6 +988,108 @@ fn is_local_stage_url(url: &Url) -> bool {
             url.host_str(),
             Some("localhost") | Some("tauri.localhost") | Some("127.0.0.1")
         )
+}
+
+#[cfg(windows)]
+fn attach_stage_navigation_handlers(app: &AppHandle, stage: &tauri::Webview) {
+    use webview2_com::{
+        take_pwstr, NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    };
+    use windows::core::{BOOL, PWSTR};
+
+    let app_start = app.clone();
+    let app_complete = app.clone();
+    let _ = stage.with_webview(move |platform| {
+        let controller = platform.controller();
+        let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
+            return;
+        };
+
+        let mut start_token: i64 = 0;
+        let start_handler = NavigationStartingEventHandler::create(Box::new(move |_wv, args| {
+            let Some(args) = args else {
+                return Ok(());
+            };
+            let mut nav_id: u64 = 0;
+            if unsafe { args.NavigationId(&mut nav_id) }.is_err() {
+                return Ok(());
+            }
+            if let Some(state) = app_start.try_state::<AppState>() {
+                if let Ok(mut rt) = state.runtime.lock() {
+                    if let Some(ref mut pending) = rt.pending_seek {
+                        if pending.navigation_id.is_none() {
+                            pending.navigation_id = Some(nav_id);
+                        } else if pending.navigation_id != Some(nav_id) {
+                            rt.pending_seek = None;
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }));
+        unsafe {
+            let _ = core.add_NavigationStarting(&start_handler, &mut start_token);
+        }
+
+        let mut complete_token: i64 = 0;
+        let complete_handler =
+            NavigationCompletedEventHandler::create(Box::new(move |wv, args| {
+                let Some(args) = args else {
+                    return Ok(());
+                };
+                let mut nav_id: u64 = 0;
+                let mut is_success = BOOL(0);
+                if unsafe { args.NavigationId(&mut nav_id) }.is_err()
+                    || unsafe { args.IsSuccess(&mut is_success) }.is_err()
+                {
+                    return Ok(());
+                }
+                let source_url = wv
+                    .and_then(|core_wv| {
+                        let mut ptr = PWSTR::null();
+                        unsafe { core_wv.Source(&mut ptr) }.ok()?;
+                        Some(take_pwstr(ptr))
+                    })
+                    .unwrap_or_default();
+
+                let seek_to_run = if let Some(state) = app_complete.try_state::<AppState>() {
+                    if let Ok(mut rt) = state.runtime.lock() {
+                        let matched = rt.pending_seek.as_ref().is_some_and(|pending| {
+                            pending.navigation_id == Some(nav_id)
+                                || (pending.navigation_id.is_none()
+                                    && urls_match_for_seek(&pending.target_url, &source_url))
+                        });
+                        if matched {
+                            let consumed = rt.pending_seek.take();
+                            if is_success.as_bool() {
+                                consumed.map(|p| p.seconds)
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+
+                if let Some(secs) = seek_to_run {
+                    eval_stage(
+                        &app_complete,
+                        &format!(
+                            "window.__GHOST_TV_PENDING_SEEK__ = {secs}; window.__GHOST_TV__ && window.__GHOST_TV__.seekTo({secs});"
+                        ),
+                    );
+                }
+                Ok(())
+            }));
+        unsafe {
+            let _ = core.add_NavigationCompleted(&complete_handler, &mut complete_token);
+        }
+    });
 }
 
 fn schedule_geometry_settle(app: &AppHandle, allow_snap: bool) {
@@ -802,62 +1195,17 @@ fn get_state(state: tauri::State<'_, AppState>) -> AppStateSnapshot {
 
 #[tauri::command]
 async fn navigate_stage(app: AppHandle, url: String) -> Result<AppStateSnapshot, String> {
-    let trimmed = url.trim();
-    let state = app.state::<AppState>();
-
-    if trimmed.is_empty() || trimmed == "ghosttv://home" {
-        let target = local_stage_url();
-        if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
-            stage
-                .navigate(target)
-                .map_err(|_| "Could not load the GhostTV home screen.".to_string())?;
-        }
-        {
-            let mut rt = state.runtime.lock().expect("runtime lock");
-            rt.current_url = "ghosttv://home".into();
-            rt.is_local_stage = true;
-            rt.drawer_open = false;
-            rt.pending_seek = None;
-        }
-        sync_dual_webview_layout(&app);
-        emit_state(&app);
-        return Ok(state.snapshot());
-    }
-
-    let parsed = Url::parse(trimmed)
-        .map_err(|_| "Please enter a valid http:// or https:// address.".to_string())?;
-    if parsed.scheme() != "http" && parsed.scheme() != "https" {
-        return Err("Only HTTP and HTTPS video links are supported.".into());
-    }
-
-    if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
-        stage
-            .navigate(parsed.clone())
-            .map_err(|_| "Failed to open this video page.".to_string())?;
-    }
-
-    {
-        let mut rt = state.runtime.lock().expect("runtime lock");
-        rt.current_url = parsed.to_string();
-        rt.config.last_url = parsed.to_string();
-        rt.is_local_stage = false;
-        rt.drawer_open = false;
-        rt.pending_seek = None;
-    }
-    state.save_config();
-    sync_dual_webview_layout(&app);
-    emit_state(&app);
-    Ok(state.snapshot())
+    run_on_main_sync(&app, move |handle| navigate_stage_on_main(handle, url))?
 }
 
 #[tauri::command]
 async fn play_from_clipboard(app: AppHandle) -> Result<AppStateSnapshot, String> {
-    open_from_clipboard(&app)
+    run_on_main_sync(&app, open_from_clipboard)?
 }
 
 #[tauri::command]
 fn set_click_through(app: AppHandle, enabled: bool) -> AppStateSnapshot {
-    apply_click_through(&app, enabled);
+    apply_click_through(&app, enabled, true);
     app.state::<AppState>().snapshot()
 }
 
@@ -920,6 +1268,63 @@ fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot {
 }
 
 #[tauri::command]
+async fn update_hotkeys(app: AppHandle, hotkeys: HotkeyMap) -> Result<AppStateSnapshot, String> {
+    run_on_main_sync(&app, move |handle| {
+        let sanitized = hotkeys.sanitized();
+        let state = handle.state::<AppState>();
+        let warnings = handle
+            .state::<HotkeyRegistry>()
+            .register_all(handle, &sanitized);
+        {
+            let mut rt = state.runtime.lock().expect("runtime lock");
+            rt.config.hotkeys = sanitized;
+            rt.hotkey_warnings = warnings;
+        }
+        state.save_config();
+        emit_state(handle);
+        Ok(state.snapshot())
+    })?
+}
+
+#[tauri::command]
+async fn reset_hotkeys(app: AppHandle) -> Result<AppStateSnapshot, String> {
+    update_hotkeys(app, HotkeyMap::default()).await
+}
+
+#[tauri::command]
+fn get_pairing_info(state: tauri::State<'_, AppState>) -> PairingInfo {
+    let token = state.handoff_auth.token();
+    let port_conflict = state
+        .runtime
+        .lock()
+        .map(|rt| rt.handoff_port_conflict)
+        .unwrap_or(false);
+    PairingInfo {
+        paired: !token.is_empty(),
+        token,
+        port_conflict,
+    }
+}
+
+#[tauri::command]
+fn regenerate_pairing_token(app: AppHandle) -> Result<PairingInfo, String> {
+    let state = app.state::<AppState>();
+    let (token_path, port_conflict) = {
+        let rt = state.runtime.lock().expect("runtime lock");
+        (rt.pairing_token_path.clone(), rt.handoff_port_conflict)
+    };
+    let next_token = handoff::regenerate_pairing_token(&token_path)
+        .map_err(|_| "重新生成配对密钥失败，请检查本地应用目录权限。".to_string())?;
+    state.handoff_auth.set_token(next_token.clone());
+    extension_installer::sync_extension_pairing_if_installed(&app, &next_token);
+    Ok(PairingInfo {
+        paired: true,
+        token: next_token,
+        port_conflict,
+    })
+}
+
+#[tauri::command]
 fn stage_media_action(app: AppHandle, action: String) -> Result<(), String> {
     match action.as_str() {
         "playPause" => eval_stage(&app, "window.__GHOST_TV__ && window.__GHOST_TV__.playPause();"),
@@ -951,7 +1356,8 @@ async fn install_browser_extension(
     app: AppHandle,
     browser: String,
 ) -> Result<extension_installer::ExtensionInstallResult, String> {
-    extension_installer::install_browser_extension_impl(&app, &browser)
+    let token = app.state::<AppState>().handoff_auth.token();
+    extension_installer::install_browser_extension_impl(&app, &browser, &token)
 }
 
 #[tauri::command]
@@ -1031,6 +1437,16 @@ pub fn run() {
             let config_path = config_dir.join("config.json");
             let mut config = GhostConfig::load_from_path(&config_path);
 
+            let local_data_dir = app
+                .path()
+                .app_local_data_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("ghost-tv"));
+            let pairing_token_path = local_data_dir.join("handoff-pairing.json");
+            let pairing_token =
+                handoff::load_or_create_pairing_token(&pairing_token_path).unwrap_or_default();
+            let handoff_auth = HandoffAuth::new(pairing_token.clone());
+
+            let mut deduper = RequestDeduper::default();
             let (
                 stage_webview_url,
                 initial_current_url,
@@ -1041,7 +1457,19 @@ pub fn run() {
                 let url_str = ext_url.to_string();
                 config.last_url = url_str.clone();
                 let _ = config.save_to_path(&config_path);
-                let seek = initial_deep_link.as_ref().and_then(|r| r.start_seconds);
+                let req_id = initial_deep_link
+                    .as_ref()
+                    .and_then(|r| r.request_id.as_deref());
+                let _ = deduper.record_deeplink(req_id);
+                let seek = initial_deep_link
+                    .as_ref()
+                    .and_then(|r| r.start_seconds)
+                    .map(|seconds| PendingSeek {
+                        target_url: url_str.clone(),
+                        seconds,
+                        nav_gen: 1,
+                        navigation_id: None,
+                    });
                 let auto_ghost = initial_deep_link.as_ref().is_some_and(|r| r.auto_ghost);
                 (
                     WebviewUrl::External(ext_url),
@@ -1086,8 +1514,6 @@ pub fn run() {
             );
 
             // Top sleek control bar webview (local app assets only).
-            // Shares the exact same data_directory and browser args as `stage` so WebView2
-            // reuses one Browser/GPU/Network process tree instead of spawning a duplicate kernel.
             let chrome_builder = WebviewBuilder::new(
                 CHROME_WEBVIEW_LABEL,
                 WebviewUrl::App("index.html".into()),
@@ -1118,7 +1544,7 @@ pub fn run() {
                     }
                     if url.scheme() == "http" || url.scheme() == "https" {
                         let handle = app_for_new_win.clone();
-                        tauri::async_runtime::spawn(async move {
+                        let _ = app_for_new_win.run_on_main_thread(move || {
                             if let Some(stage) = handle.get_webview(STAGE_WEBVIEW_LABEL) {
                                 let _ = stage.navigate(url);
                             }
@@ -1144,11 +1570,23 @@ pub fn run() {
                                 rt.is_local_stage = false;
                                 let _ = rt.config.save_to_path(&rt.config_path);
                             }
+                            #[cfg(not(windows))]
                             let seek = if is_finished && !is_local && is_http {
-                                rt.pending_seek.take()
+                                let url_str = url.as_str();
+                                if rt
+                                    .pending_seek
+                                    .as_ref()
+                                    .is_some_and(|p| urls_match_for_seek(&p.target_url, url_str))
+                                {
+                                    rt.pending_seek.take().map(|p| p.seconds)
+                                } else {
+                                    None
+                                }
                             } else {
                                 None
                             };
+                            #[cfg(windows)]
+                            let seek: Option<u32> = None;
                             (rt.config.pure_mode, seek)
                         } else {
                             (true, None)
@@ -1168,11 +1606,15 @@ pub fn run() {
                     }
                 });
 
-            window.add_child(
+            let stage_webview = window.add_child(
                 stage_builder,
                 LogicalPosition::new(initial_layout.stage.x, initial_layout.stage.y),
                 LogicalSize::new(initial_layout.stage.width, initial_layout.stage.height),
             )?;
+            #[cfg(windows)]
+            attach_stage_navigation_handlers(app.handle(), &stage_webview);
+            #[cfg(not(windows))]
+            let _ = stage_webview;
 
             let initial_overlay = OverlayControl {
                 click_through: false,
@@ -1188,32 +1630,46 @@ pub fn run() {
                 .state::<HotkeyRegistry>()
                 .register_all(app.handle(), &config.hotkeys);
 
+            let handoff_port_conflict =
+                handoff::start_handoff_server(app.handle().clone(), handoff_auth.clone(), apply_handoff)
+                    .is_err();
+
+            if !pairing_token.is_empty() {
+                extension_installer::sync_extension_pairing_if_installed(
+                    app.handle(),
+                    &pairing_token,
+                );
+            }
+
             app.manage(AppState {
                 runtime: Mutex::new(RuntimeState {
                     config,
                     config_path,
+                    pairing_token_path,
                     current_url: initial_current_url,
                     is_local_stage: initial_is_local,
                     click_through: false,
                     drawer_open: false,
                     visible: true,
-                    chrome_suspended: false,
-                    stage_suspended: false,
+                    visibility_seq: 0,
+                    chrome_suspend: SlotSuspendState::default(),
+                    stage_suspend: SlotSuspendState::default(),
+                    nav_gen: 1,
                     pending_seek: initial_pending_seek,
+                    deduper,
                     hotkey_warnings,
+                    handoff_port_conflict,
                 }),
                 overlay,
+                handoff_auth,
                 snapping: AtomicBool::new(false),
                 geometry_seq: AtomicU64::new(0),
-                visibility_seq: AtomicU64::new(0),
             });
 
             setup_tray(app)?;
 
-            handoff::start_handoff_server(app.handle().clone(), apply_handoff);
-
             if initial_auto_ghost {
-                apply_click_through(app.handle(), true);
+                apply_click_through(app.handle(), true, true);
             }
 
             let app_for_events = app.handle().clone();
@@ -1255,6 +1711,10 @@ pub fn run() {
             set_click_through,
             set_drawer_open,
             update_settings,
+            update_hotkeys,
+            reset_hotkeys,
+            get_pairing_info,
+            regenerate_pairing_token,
             stage_media_action,
             hide_window,
             reset_position,
