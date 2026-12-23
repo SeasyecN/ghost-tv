@@ -2,6 +2,13 @@
 
 All notable changes to **GhostTV** are documented in this file.
 
+## v0.3.0 (2026-12-23)
+
+### 亮点摘要 / Highlights
+- **浏览器视频站 Session 一键同步 & 免弹窗直连**：浏览器扩展通过官方 `chrome.cookies` API 仅读取当前视频页对应的白名单域名（`.bilibili.com` / `.youtube.com` / `.twitch.tv`，严禁 `.google.com` 或读取/解密硬盘 Cookie 数据库），经本机写专用环回交接服务（`127.0.0.1:17892`，强制校验扩展 `Origin`）直写 WebView2 原生 `CookieManager`，运行中秒切续播且彻底消灭 Edge「是否打开 GhostTV？」系统弹窗；未运行时自动回退 `ghosttv://` 冷启动并在就绪后补发登录态同步。
+- **软件内置浏览器扩展 + 一键拉起安装**：安装版与单文件绿色便携版均已直接内嵌浏览器扩展源码（免下载 zip）；在首页或设置抽屉点击「一键安装 Edge 插件 / 安装 Chrome 插件」即可自动释放插件到 `%LOCALAPPDATA%\GhostTV\browser-extension\`、复制路径并拉起浏览器扩展页。
+- **Browser Session Sync, Popup-Free Direct Connect & Built-in Extension Installer**: Added loopback handoff (`127.0.0.1:17892`) with strict extension-origin checks and whitelisted WebView2 `CookieManager` injection, plus a bundled browser companion installer embedded directly inside both the NSIS installer and portable `.exe`.
+
 ## v0.2.1 (2026-12-23)
 
 ### 亮点摘要 / Highlights
