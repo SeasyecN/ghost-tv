@@ -4,7 +4,7 @@ resolver = "2"
 
 [package]
 name = "ghost-tv"
-version = "0.3.0"
+version = "0.3.1"
 description = "Borderless, zero-injection, click-through floating mini-TV overlay for gamers."
 authors = ["GhostTV Contributors"]
 license-file = "../LICENSE"
