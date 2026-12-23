@@ -7,7 +7,7 @@ name = "ghost-tv"
 version = "0.1.0"
 description = "Borderless, zero-injection, click-through floating mini-TV overlay for gamers."
 authors = ["GhostTV Contributors"]
-license = "MIT"
+license-file = "../LICENSE"
 edition = "2021"
 
 [lib]

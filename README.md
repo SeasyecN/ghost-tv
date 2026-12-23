@@ -5,7 +5,7 @@
 > **Borderless, zero-injection, click-through floating mini-TV for gamers.**  
 > Watch Bilibili (with native danmaku), YouTube, Twitch, or local videos while gaming — without Alt-Tabbing or risking anti-cheat flags.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-38bdf8.svg)](./LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-38bdf8.svg)](./LICENSE)
 [![Built with Tauri v2](https://img.shields.io/badge/Tauri-v2-a855f7.svg)](https://v2.tauri.app/)
 
 ## Why GhostTV?
@@ -83,4 +83,4 @@ Adding a new streaming site (Douyu, Huya, Kick, Jellyfin, Plex, etc.) takes one 
 
 ## License
 
-MIT © GhostTV Contributors
+[MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE) © GhostTV Contributors

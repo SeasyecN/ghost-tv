@@ -5,7 +5,7 @@
 > **面向游戏玩家的无边框、零注入、鼠标穿透悬浮小电视。**  
 > 边打游戏边刷 B站（保留原生弹幕）、YouTube、Twitch 或本地视频——免 Alt-Tab 切屏、不挡操作、零防作弊风险。
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-38bdf8.svg)](./LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-38bdf8.svg)](./LICENSE)
 [![Built with Tauri v2](https://img.shields.io/badge/Tauri-v2-a855f7.svg)](https://v2.tauri.app/)
 
 ## 为什么做 GhostTV？
@@ -83,6 +83,6 @@ pnpm build:win        # 从 Linux / WSL2 交叉编译 Windows NSIS 安装包
 
 为 GhostTV 适配一个新视频网站（如斗鱼、虎牙、抖音网页版、Kick、Jellyfin、Plex 等）只需新增 1 个独立 TypeScript 文件并补充 URL 匹配测试。详细步骤请查看 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
-## 开源协议
+## 许可协议
 
-[MIT License](./LICENSE) © GhostTV Contributors
+[MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE) © GhostTV Contributors

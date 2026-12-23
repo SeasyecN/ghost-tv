@@ -3,7 +3,7 @@ name = "ghost-core"
 version = "0.1.0"
 edition = "2021"
 description = "Pure domain logic for GhostTV (config, dual-webview layout, edge snapping, cursor dodge opacity)"
-license = "MIT"
+license-file = "../../../LICENSE"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
