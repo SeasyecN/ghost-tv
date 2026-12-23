@@ -1,0 +1,106 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  DEFAULT_APP_STATE,
+  type AppStateSnapshot,
+  type SettingsPatch,
+  type StageMediaAction,
+} from "./types";
+
+const STATE_EVENT = "ghosttv://state";
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export async function fetchAppState(): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return DEFAULT_APP_STATE;
+  }
+  return invoke<AppStateSnapshot>("get_state");
+}
+
+export async function navigateStage(url: string): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return {
+      ...DEFAULT_APP_STATE,
+      currentUrl: url,
+      isLocalStage: url === "ghosttv://home",
+    };
+  }
+  return invoke<AppStateSnapshot>("navigate_stage", { url });
+}
+
+export async function setClickThrough(
+  enabled: boolean,
+): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return { ...DEFAULT_APP_STATE, clickThrough: enabled };
+  }
+  return invoke<AppStateSnapshot>("set_click_through", { enabled });
+}
+
+export async function setDrawerOpen(open: boolean): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return { ...DEFAULT_APP_STATE, drawerOpen: open };
+  }
+  return invoke<AppStateSnapshot>("set_drawer_open", { open });
+}
+
+export async function updateSettings(
+  patch: SettingsPatch,
+): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return { ...DEFAULT_APP_STATE, ...patch };
+  }
+  return invoke<AppStateSnapshot>("update_settings", { patch });
+}
+
+export async function triggerStageAction(
+  action: StageMediaAction,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await invoke("stage_media_action", { action });
+}
+
+export async function hideWindow(): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await invoke("hide_window");
+}
+
+export async function resetWindowPosition(): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await invoke("reset_position");
+}
+
+export async function quitApp(): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await invoke("quit_app");
+}
+
+export async function startWindowDrag(): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await getCurrentWindow().startDragging();
+}
+
+export async function subscribeAppState(
+  onUpdate: (snapshot: AppStateSnapshot) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<AppStateSnapshot>(STATE_EVENT, (event) => {
+    onUpdate(event.payload);
+  });
+}

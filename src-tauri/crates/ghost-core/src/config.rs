@@ -1,0 +1,192 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::Path;
+
+pub const MIN_OPACITY: f64 = 0.20;
+pub const MAX_OPACITY: f64 = 1.00;
+pub const MIN_DODGE_OPACITY: f64 = 0.04;
+pub const MAX_DODGE_OPACITY: f64 = 0.50;
+pub const MIN_WINDOW_WIDTH: f64 = 320.0;
+pub const MIN_WINDOW_HEIGHT: f64 = 200.0;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HotkeyMap {
+    pub toggle_click_through: String,
+    pub boss_key: String,
+    pub play_pause: String,
+    pub seek_backward: String,
+    pub seek_forward: String,
+    pub opacity_up: String,
+    pub opacity_down: String,
+    pub toggle_pure_mode: String,
+    pub toggle_danmaku: String,
+    pub toggle_mute: String,
+}
+
+impl Default for HotkeyMap {
+    fn default() -> Self {
+        Self {
+            toggle_click_through: "Alt+Shift+G".into(),
+            boss_key: "Alt+Shift+H".into(),
+            play_pause: "Alt+Shift+P".into(),
+            seek_backward: "Alt+Shift+Left".into(),
+            seek_forward: "Alt+Shift+Right".into(),
+            opacity_up: "Alt+Shift+Up".into(),
+            opacity_down: "Alt+Shift+Down".into(),
+            toggle_pure_mode: "Alt+Shift+T".into(),
+            toggle_danmaku: "Alt+Shift+D".into(),
+            toggle_mute: "Alt+Shift+M".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowGeometry {
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl Default for WindowGeometry {
+    fn default() -> Self {
+        Self {
+            x: None,
+            y: None,
+            width: 560.0,
+            height: 355.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GhostConfig {
+    pub opacity: f64,
+    pub dodge_opacity: f64,
+    pub cursor_dodge: bool,
+    pub dodge_padding_px: i32,
+    pub pure_mode: bool,
+    pub edge_snap: bool,
+    pub snap_threshold_px: i32,
+    pub minimize_to_tray: bool,
+    pub last_url: String,
+    pub geometry: WindowGeometry,
+    pub hotkeys: HotkeyMap,
+}
+
+impl Default for GhostConfig {
+    fn default() -> Self {
+        Self {
+            opacity: 0.92,
+            dodge_opacity: 0.10,
+            cursor_dodge: true,
+            dodge_padding_px: 16,
+            pure_mode: true,
+            edge_snap: true,
+            snap_threshold_px: 20,
+            minimize_to_tray: true,
+            last_url: "ghosttv://home".into(),
+            geometry: WindowGeometry::default(),
+            hotkeys: HotkeyMap::default(),
+        }
+    }
+}
+
+impl GhostConfig {
+    pub fn sanitized(mut self) -> Self {
+        self.opacity = clamp_f64(self.opacity, MIN_OPACITY, MAX_OPACITY);
+        self.dodge_opacity = clamp_f64(
+            self.dodge_opacity,
+            MIN_DODGE_OPACITY,
+            MAX_DODGE_OPACITY.min(self.opacity),
+        );
+        self.dodge_padding_px = self.dodge_padding_px.clamp(0, 64);
+        self.snap_threshold_px = self.snap_threshold_px.clamp(0, 64);
+        self.geometry.width = self.geometry.width.max(MIN_WINDOW_WIDTH);
+        self.geometry.height = self.geometry.height.max(MIN_WINDOW_HEIGHT);
+        if self.last_url.trim().is_empty() {
+            self.last_url = "ghosttv://home".into();
+        }
+        self
+    }
+
+    pub fn load_from_path(path: &Path) -> Self {
+        match fs::read_to_string(path) {
+            Ok(raw) => serde_json::from_str::<GhostConfig>(&raw)
+                .map(GhostConfig::sanitized)
+                .unwrap_or_default(),
+            Err(_) => Self::default(),
+        }
+    }
+
+    pub fn save_to_path(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let payload = serde_json::to_string_pretty(&self.clone().sanitized())
+            .map_err(std::io::Error::other)?;
+        fs::write(path, payload)
+    }
+}
+
+pub fn step_opacity(current: f64, delta: f64) -> f64 {
+    let raw = (current + delta).clamp(MIN_OPACITY, MAX_OPACITY);
+    (raw * 100.0).round() / 100.0
+}
+
+fn clamp_f64(value: f64, min: f64, max: f64) -> f64 {
+    if !value.is_finite() {
+        return max;
+    }
+    value.clamp(min, max)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitizes_out_of_bounds_values() {
+        let cfg = GhostConfig {
+            opacity: 1.8,
+            dodge_opacity: 0.9,
+            dodge_padding_px: -10,
+            snap_threshold_px: 999,
+            geometry: WindowGeometry {
+                x: Some(10),
+                y: Some(20),
+                width: 100.0,
+                height: 50.0,
+            },
+            last_url: "   ".into(),
+            ..Default::default()
+        }
+        .sanitized();
+
+        assert_eq!(cfg.opacity, MAX_OPACITY);
+        assert_eq!(cfg.dodge_opacity, MAX_DODGE_OPACITY);
+        assert_eq!(cfg.dodge_padding_px, 0);
+        assert_eq!(cfg.snap_threshold_px, 64);
+        assert_eq!(cfg.geometry.width, MIN_WINDOW_WIDTH);
+        assert_eq!(cfg.geometry.height, MIN_WINDOW_HEIGHT);
+        assert_eq!(cfg.last_url, "ghosttv://home");
+    }
+
+    #[test]
+    fn steps_opacity_within_limits() {
+        assert_eq!(step_opacity(0.92, 0.10), 1.0);
+        assert_eq!(step_opacity(0.25, -0.10), 0.20);
+        assert_eq!(step_opacity(0.50, 0.10), 0.60);
+    }
+
+    #[test]
+    fn round_trips_config_json() {
+        let original = GhostConfig::default();
+        let json = serde_json::to_string(&original).expect("serialize");
+        let decoded: GhostConfig = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(original, decoded);
+    }
+}

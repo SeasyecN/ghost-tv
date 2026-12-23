@@ -1,0 +1,276 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+} from "react";
+import { ArrowLeft, Film, Ghost, Play, Upload } from "lucide-react";
+import { SITE_ADAPTERS, resolveNavigationInput } from "../adapters/registry";
+import {
+  fetchAppState,
+  navigateStage,
+  subscribeAppState,
+} from "../shared/tauri";
+import { DEFAULT_APP_STATE, type AppStateSnapshot } from "../shared/types";
+import "./player.css";
+
+interface LocalMedia {
+  url: string;
+  name: string;
+}
+
+const SITE_DESCRIPTIONS: Record<string, string> = {
+  bilibili: "保留原画与原生弹幕 · 支持视频/番剧/直播",
+  youtube: "自动纯净满窗 · 支持长视频与直播",
+  twitch: "隐藏侧栏聊天 · 极简游戏直播小窗",
+};
+
+export function PlayerApp() {
+  const [state, setState] = useState<AppStateSnapshot>(DEFAULT_APP_STATE);
+  const [input, setInput] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [localMedia, setLocalMedia] = useState<LocalMedia | null>(null);
+  const [playbackRate, setPlaybackRate] = useState(1);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchAppState().then((snapshot) => {
+      if (active) {
+        setState(snapshot);
+      }
+    });
+    const unlistenPromise = subscribeAppState((snapshot) => {
+      if (active) {
+        setState(snapshot);
+      }
+    });
+    return () => {
+      active = false;
+      void unlistenPromise.then((unlisten) => unlisten());
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (localMedia) {
+        URL.revokeObjectURL(localMedia.url);
+      }
+    };
+  }, [localMedia]);
+
+  function openLocalFile(file: File) {
+    setError(null);
+    if (localMedia) {
+      URL.revokeObjectURL(localMedia.url);
+    }
+    const blobUrl = URL.createObjectURL(file);
+    setLocalMedia({ url: blobUrl, name: file.name });
+    setPlaybackRate(1);
+  }
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (file) {
+      openLocalFile(file);
+    }
+    event.target.value = "";
+  }
+
+  function handleDrop(event: DragEvent) {
+    event.preventDefault();
+    setDragging(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file) {
+      openLocalFile(file);
+    }
+  }
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    try {
+      const resolved = resolveNavigationInput(input);
+      if (resolved.isLocalStage) {
+        return;
+      }
+      await navigateStage(resolved.url);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "请输入有效的 http/https 链接。",
+      );
+    }
+  }
+
+  function cycleSpeed() {
+    const speeds = [1, 1.25, 1.5, 2, 0.75];
+    const idx = speeds.indexOf(playbackRate);
+    const next = speeds[(idx + 1) % speeds.length];
+    setPlaybackRate(next);
+    if (videoRef.current) {
+      videoRef.current.playbackRate = next;
+    }
+  }
+
+  if (localMedia) {
+    return (
+      <div
+        className="local-player-shell"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={handleDrop}
+      >
+        <video
+          ref={videoRef}
+          className="local-video"
+          data-ghosttv-local="true"
+          src={localMedia.url}
+          controls
+          autoPlay
+        />
+        <div className="local-overlay">
+          <div className="local-top">
+            <button
+              type="button"
+              className="local-btn"
+              onClick={() => setLocalMedia(null)}
+            >
+              <ArrowLeft size={13} />
+              返回
+            </button>
+            <span className="local-filename" title={localMedia.name}>
+              {localMedia.name}
+            </span>
+            <button type="button" className="local-btn" onClick={cycleSpeed}>
+              {playbackRate}x
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const canResume =
+    state.lastUrl &&
+    state.lastUrl !== "ghosttv://home" &&
+    /^https?:\/\//i.test(state.lastUrl);
+
+  return (
+    <div
+      className={`stage-root ${dragging ? "dragging" : ""}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={handleDrop}
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="video/*,.mkv,.mp4,.webm,.mov"
+        hidden
+        onChange={handleFileChange}
+      />
+
+      <div className="hero">
+        <div className="hero-left">
+          <div className="hero-logo">
+            <Ghost size={19} />
+          </div>
+          <div>
+            <h1 className="hero-title">GhostTV 小电视</h1>
+            <p className="hero-sub">
+              游戏无边框悬浮 · 鼠标穿透 · 光标靠近自动虚化躲避
+            </p>
+          </div>
+        </div>
+        {canResume && (
+          <button
+            type="button"
+            className="resume-btn"
+            onClick={() => void navigateStage(state.lastUrl)}
+          >
+            <Play size={12} />
+            继续上次
+          </button>
+        )}
+      </div>
+
+      <form className="stage-url-form" onSubmit={(e) => void handleSubmit(e)}>
+        <input
+          className="stage-url-input"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="粘贴 B站 / YouTube / Twitch 链接、BV号，或输入关键词搜索..."
+        />
+        <button type="submit" className="stage-url-submit">
+          播放
+        </button>
+      </form>
+      {error && <div className="stage-error">{error}</div>}
+
+      <div className="quick-grid">
+        {SITE_ADAPTERS.map((adapter) => (
+          <button
+            type="button"
+            key={adapter.id}
+            className="site-card"
+            onClick={() => void navigateStage(adapter.homeUrl)}
+          >
+            <div
+              className="site-badge"
+              style={{ backgroundColor: adapter.accentColor }}
+            >
+              {adapter.shortLabel}
+            </div>
+            <div className="site-card-info">
+              <div className="site-card-name">{adapter.name}</div>
+              <div className="site-card-desc">
+                {SITE_DESCRIPTIONS[adapter.id] ?? "自动适配纯视频悬浮"}
+              </div>
+            </div>
+          </button>
+        ))}
+
+        <button
+          type="button"
+          className="site-card"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          <div className="site-badge" style={{ backgroundColor: "#0ea5e9" }}>
+            <Film size={16} />
+          </div>
+          <div className="site-card-info">
+            <div className="site-card-name">本地视频</div>
+            <div className="site-card-desc">
+              点击选择或直接拖入 MP4 / WebM / MKV
+            </div>
+          </div>
+        </button>
+      </div>
+
+      <div className="hotkey-strip">
+        <span className="hotkey-pill">
+          <kbd>{state.hotkeys.toggleClickThrough}</kbd> 穿透锁定
+        </span>
+        <span className="hotkey-pill">
+          <kbd>{state.hotkeys.bossKey}</kbd> 老板键
+        </span>
+        <span className="hotkey-pill">
+          <kbd>{state.hotkeys.playPause}</kbd> 播放/暂停
+        </span>
+        <span className="hotkey-pill">
+          <kbd>{state.hotkeys.togglePureMode}</kbd> 纯净模式
+        </span>
+        <span className="hotkey-pill">
+          <Upload size={11} /> 支持直接拖入本地视频
+        </span>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,387 @@
+import { isAuthHost, isWatchPage, matchAdapter } from "./registry";
+import type { SiteAdapter } from "./types";
+
+interface GhostTvBridge {
+  readonly version: string;
+  setPureMode: (enabled: boolean, silent?: boolean) => boolean;
+  togglePureMode: () => boolean;
+  playPause: () => boolean;
+  seek: (deltaSeconds: number) => number | null;
+  adjustVolume: (delta: number) => number | null;
+  toggleMute: () => boolean | null;
+  toggleDanmaku: () => boolean;
+  showToast: (message: string) => void;
+  getState: () => {
+    adapterId: string;
+    isWatchPage: boolean;
+    pureMode: boolean;
+    paused: boolean | null;
+    muted: boolean | null;
+    volume: number | null;
+  };
+}
+
+declare global {
+  interface Window {
+    __GHOST_TV__?: GhostTvBridge;
+    __GHOST_TV_PURE_PREF__?: boolean;
+  }
+}
+
+const STYLE_ELEMENT_ID = "ghosttv-pure-mode-style";
+const OSD_HOST_ID = "ghosttv-osd-host";
+
+function initGhostTvBridge(): void {
+  // Never run inside nested iframes (WebView2 injects init scripts into subframes too)
+  if (window.top !== window.self) {
+    return;
+  }
+  if (window.__GHOST_TV__) {
+    return;
+  }
+
+  let pureModeEnabled =
+    typeof window.__GHOST_TV_PURE_PREF__ === "boolean"
+      ? window.__GHOST_TV_PURE_PREF__
+      : true;
+  let lastUrl = window.location.href;
+  let toastTimer: number | null = null;
+  let osdTextEl: HTMLDivElement | null = null;
+  let osdPillEl: HTMLDivElement | null = null;
+
+  function getActiveAdapter(): SiteAdapter {
+    return matchAdapter(window.location.href);
+  }
+
+  function ensureOsd(): HTMLDivElement | null {
+    if (osdPillEl && osdTextEl && document.contains(osdPillEl.getRootNode() as Node)) {
+      return osdPillEl;
+    }
+    const rootTarget = document.documentElement ?? document.body;
+    if (!rootTarget) {
+      return null;
+    }
+
+    let host = document.getElementById(OSD_HOST_ID);
+    if (!host) {
+      host = document.createElement("div");
+      host.id = OSD_HOST_ID;
+      host.style.cssText =
+        "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;";
+      rootTarget.appendChild(host);
+    }
+
+    const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+    shadow.innerHTML = "";
+
+    const style = document.createElement("style");
+    style.textContent = `
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: rgba(11, 15, 25, 0.88);
+        border: 1px solid rgba(56, 189, 248, 0.45);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+        color: #f8fafc;
+        font: 600 12.5px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
+        letter-spacing: 0.02em;
+        opacity: 0;
+        transform: translateY(6px) scale(0.96);
+        transition: opacity 150ms ease, transform 150ms ease;
+        white-space: nowrap;
+        backdrop-filter: blur(10px);
+      }
+      .pill.visible {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #38bdf8;
+        box-shadow: 0 0 8px #38bdf8;
+      }
+    `;
+
+    const pill = document.createElement("div");
+    pill.className = "pill";
+
+    const dot = document.createElement("span");
+    dot.className = "dot";
+
+    const text = document.createElement("div");
+    pill.appendChild(dot);
+    pill.appendChild(text);
+    shadow.appendChild(style);
+    shadow.appendChild(pill);
+
+    osdPillEl = pill;
+    osdTextEl = text;
+    return pill;
+  }
+
+  function showToast(message: string): void {
+    const pill = ensureOsd();
+    if (!pill || !osdTextEl) {
+      return;
+    }
+    osdTextEl.textContent = message;
+    pill.classList.add("visible");
+    if (toastTimer !== null) {
+      window.clearTimeout(toastTimer);
+    }
+    toastTimer = window.setTimeout(() => {
+      pill.classList.remove("visible");
+      toastTimer = null;
+    }, 1500);
+  }
+
+  function syncPureModeStyle(): void {
+    const adapter = getActiveAdapter();
+    const watch = isWatchPage(window.location.href, adapter);
+    const shouldApply =
+      pureModeEnabled && watch && adapter.pureModeCss.trim().length > 0;
+
+    let styleEl = document.getElementById(
+      STYLE_ELEMENT_ID,
+    ) as HTMLStyleElement | null;
+
+    if (!shouldApply) {
+      if (styleEl) {
+        styleEl.remove();
+      }
+      document.documentElement?.removeAttribute("data-ghosttv-pure");
+      return;
+    }
+
+    if (!styleEl) {
+      styleEl = document.createElement("style");
+      styleEl.id = STYLE_ELEMENT_ID;
+      const mountPoint = document.head ?? document.documentElement;
+      mountPoint?.appendChild(styleEl);
+    }
+    if (styleEl.textContent !== adapter.pureModeCss) {
+      styleEl.textContent = adapter.pureModeCss;
+    }
+    document.documentElement?.setAttribute("data-ghosttv-pure", adapter.id);
+  }
+
+  function findPrimaryVideo(): HTMLVideoElement | null {
+    const adapter = getActiveAdapter();
+    for (const selector of adapter.videoSelectors) {
+      const candidates = Array.from(
+        document.querySelectorAll<HTMLVideoElement>(selector),
+      );
+      if (candidates.length === 0) {
+        continue;
+      }
+      // Prefer actively playing video, otherwise largest visible video
+      const playing = candidates.find(
+        (v) => !v.paused && !v.ended && v.readyState >= 2,
+      );
+      if (playing) {
+        return playing;
+      }
+      let best: HTMLVideoElement | null = null;
+      let bestArea = -1;
+      for (const video of candidates) {
+        const rect = video.getBoundingClientRect();
+        const area = rect.width * rect.height;
+        if (area > bestArea) {
+          bestArea = area;
+          best = video;
+        }
+      }
+      if (best) {
+        return best;
+      }
+    }
+    return null;
+  }
+
+  function installSameTabLinkInterceptor(): void {
+    document.addEventListener(
+      "click",
+      (event: MouseEvent) => {
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        ) {
+          return;
+        }
+        const target = event.target as Element | null;
+        const anchor = target?.closest?.("a[href]") as HTMLAnchorElement | null;
+        if (!anchor) {
+          return;
+        }
+        if (anchor.target !== "_blank") {
+          return;
+        }
+        try {
+          const dest = new URL(anchor.href, window.location.href);
+          if (
+            (dest.protocol === "http:" || dest.protocol === "https:") &&
+            !isAuthHost(dest.hostname)
+          ) {
+            event.preventDefault();
+            window.location.assign(dest.toString());
+          }
+        } catch {
+          // Ignore malformed links
+        }
+      },
+      true,
+    );
+  }
+
+  function installSpaWatcher(): void {
+    const onUrlMaybeChanged = () => {
+      const current = window.location.href;
+      if (current !== lastUrl) {
+        lastUrl = current;
+        syncPureModeStyle();
+      }
+    };
+
+    const origPushState = history.pushState.bind(history);
+    history.pushState = function (...args) {
+      origPushState(...args);
+      onUrlMaybeChanged();
+    };
+
+    const origReplaceState = history.replaceState.bind(history);
+    history.replaceState = function (...args) {
+      origReplaceState(...args);
+      onUrlMaybeChanged();
+    };
+
+    window.addEventListener("popstate", onUrlMaybeChanged);
+    window.addEventListener("hashchange", onUrlMaybeChanged);
+    window.addEventListener("yt-navigate-finish", onUrlMaybeChanged);
+    window.setInterval(onUrlMaybeChanged, 800);
+  }
+
+  const bridge: GhostTvBridge = {
+    version: "0.1.0",
+    setPureMode(enabled: boolean, silent = false) {
+      pureModeEnabled = enabled;
+      window.__GHOST_TV_PURE_PREF__ = enabled;
+      syncPureModeStyle();
+      if (!silent) {
+        showToast(enabled ? "Pure TV Mode: ON" : "Browse Mode: ON");
+      }
+      return pureModeEnabled;
+    },
+    togglePureMode() {
+      return this.setPureMode(!pureModeEnabled);
+    },
+    playPause() {
+      const video = findPrimaryVideo();
+      if (!video) {
+        showToast("No video detected");
+        return false;
+      }
+      if (video.paused) {
+        void video.play();
+        showToast("Playing");
+      } else {
+        video.pause();
+        showToast("Paused");
+      }
+      return true;
+    },
+    seek(deltaSeconds: number) {
+      const video = findPrimaryVideo();
+      if (!video) {
+        showToast("No video detected");
+        return null;
+      }
+      const duration = Number.isFinite(video.duration)
+        ? video.duration
+        : Number.MAX_SAFE_INTEGER;
+      const nextTime = Math.max(
+        0,
+        Math.min(duration, video.currentTime + deltaSeconds),
+      );
+      video.currentTime = nextTime;
+      const sign = deltaSeconds >= 0 ? "+" : "";
+      showToast(`Seek ${sign}${deltaSeconds}s`);
+      return nextTime;
+    },
+    adjustVolume(delta: number) {
+      const video = findPrimaryVideo();
+      if (!video) {
+        showToast("No video detected");
+        return null;
+      }
+      const next = Math.max(0, Math.min(1, video.volume + delta));
+      video.volume = next;
+      if (next > 0 && video.muted) {
+        video.muted = false;
+      }
+      showToast(`Volume ${Math.round(next * 100)}%`);
+      return next;
+    },
+    toggleMute() {
+      const video = findPrimaryVideo();
+      if (!video) {
+        showToast("No video detected");
+        return null;
+      }
+      video.muted = !video.muted;
+      showToast(video.muted ? "Muted" : "Unmuted");
+      return video.muted;
+    },
+    toggleDanmaku() {
+      const adapter = getActiveAdapter();
+      const selectors = adapter.danmakuToggleSelectors ?? [];
+      for (const selector of selectors) {
+        const el = document.querySelector<HTMLElement>(selector);
+        if (el) {
+          el.click();
+          showToast("Danmaku toggled");
+          return true;
+        }
+      }
+      showToast("Danmaku switch unavailable");
+      return false;
+    },
+    showToast,
+    getState() {
+      const adapter = getActiveAdapter();
+      const video = findPrimaryVideo();
+      return {
+        adapterId: adapter.id,
+        isWatchPage: isWatchPage(window.location.href, adapter),
+        pureMode: pureModeEnabled,
+        paused: video ? video.paused : null,
+        muted: video ? video.muted : null,
+        volume: video ? video.volume : null,
+      };
+    },
+  };
+
+  window.__GHOST_TV__ = bridge;
+
+  const bootstrap = () => {
+    syncPureModeStyle();
+    installSameTabLinkInterceptor();
+    installSpaWatcher();
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootstrap, { once: true });
+  } else {
+    bootstrap();
+  }
+}
+
+initGhostTvBridge();

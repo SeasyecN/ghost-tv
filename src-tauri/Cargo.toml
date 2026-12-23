@@ -1,0 +1,39 @@
+[workspace]
+members = [".", "crates/ghost-core"]
+resolver = "2"
+
+[package]
+name = "ghost-tv"
+version = "0.1.0"
+description = "Borderless, zero-injection, click-through floating mini-TV overlay for gamers."
+authors = ["GhostTV Contributors"]
+license = "MIT"
+edition = "2021"
+
+[lib]
+name = "ghost_tv_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+ghost-core = { path = "crates/ghost-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["unstable", "tray-icon", "image-png"] }
+tauri-plugin-global-shortcut = "2"
+url = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
