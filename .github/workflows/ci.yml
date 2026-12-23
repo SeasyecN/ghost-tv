@@ -49,4 +49,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ghost-tv-windows-nsis
-          path: src-tauri/target/release/bundle/nsis/*.exe
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/ghost-tv.exe

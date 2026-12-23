@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@11.1.3",
+  "license": "SEE LICENSE IN LICENSE",
   "description": "Borderless, zero-injection, click-through floating mini-TV overlay for gamers.",
   "scripts": {
     "dev": "pnpm build:bridge && vite",
