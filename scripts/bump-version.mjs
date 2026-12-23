@@ -18,6 +18,17 @@ const TOML_TARGETS = [
   "src-tauri/crates/ghost-core/Cargo.toml",
 ];
 
+const REGEX_TARGETS = [
+  {
+    file: "extensions/browser-companion/popup.html",
+    pattern: /(<span class="version-badge">v)([^<]+)(<\/span>)/,
+  },
+  {
+    file: "src/adapters/runtime.ts",
+    pattern: /(version:\s*")(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(")/,
+  },
+];
+
 function readJsonVersion(relPath) {
   const fullPath = resolve(rootDir, relPath);
   const data = JSON.parse(readFileSync(fullPath, "utf8"));
@@ -74,6 +85,25 @@ function writeTomlVersion(relPath, nextVersion) {
   writeFileSync(fullPath, updated);
 }
 
+function readRegexVersion(target) {
+  const raw = readFileSync(resolve(rootDir, target.file), "utf8");
+  const match = raw.match(target.pattern);
+  if (!match) {
+    throw new Error(`Missing version pattern in ${target.file}`);
+  }
+  return match[2];
+}
+
+function writeRegexVersion(target, nextVersion) {
+  const fullPath = resolve(rootDir, target.file);
+  const raw = readFileSync(fullPath, "utf8");
+  if (!target.pattern.test(raw)) {
+    throw new Error(`Missing version pattern in ${target.file}`);
+  }
+  const updated = raw.replace(target.pattern, `$1${nextVersion}$3`);
+  writeFileSync(fullPath, updated);
+}
+
 function collectVersions() {
   const entries = [];
   for (const relPath of JSON_TARGETS) {
@@ -81,6 +111,9 @@ function collectVersions() {
   }
   for (const relPath of TOML_TARGETS) {
     entries.push([relPath, readTomlVersion(relPath)]);
+  }
+  for (const target of REGEX_TARGETS) {
+    entries.push([target.file, readRegexVersion(target)]);
   }
   return entries;
 }
@@ -119,6 +152,9 @@ for (const relPath of JSON_TARGETS) {
 }
 for (const relPath of TOML_TARGETS) {
   writeTomlVersion(relPath, mode);
+}
+for (const target of REGEX_TARGETS) {
+  writeRegexVersion(target, mode);
 }
 
 const entries = collectVersions();

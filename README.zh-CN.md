@@ -40,25 +40,27 @@
 1. **软件内置 Edge / Chrome 一键摸鱼扩展**（免下载 zip，安装版与单文件便携版均已直接内嵌）：
    - 在 GhostTV **首页** 或 **设置抽屉 → 一键摸鱼 · 浏览器直连** 点击 **「一键安装 Edge 插件」** / **「安装 Chrome 插件」**，程序会自动释放扩展至 `%LOCALAPPDATA%\GhostTV\browser-extension\`、复制路径到剪贴板并拉起 `edge://extensions`（或 `chrome://extensions`），只需打开 **「开发人员模式」→「加载解压缩的扩展」→ `Ctrl+V` 回车** 即可完成安装。
    - 在 **B站 / YouTube / Twitch** 播放页右上角自动注入半透明 `👻 摸鱼` 胶囊按钮（Shadow DOM 隔离、兼容 SPA 切页），并提供暗黑玻璃弹窗与右键菜单 **「用 GhostTV 悬浮播放」**。
-   - **本地环回免弹窗直连 & 安全 Session 同步**：弹窗默认开启「同步当前站点登录态（免重新登录/保原画）」。插件通过浏览器官方 `chrome.cookies` API 仅读取当前视频站白名单域名（`.bilibili.com` / `.youtube.com` / `.twitch.tv`，严禁读取 `.google.com` 或硬盘 Cookie 数据库），经本机 `http://127.0.0.1:17892/handoff`（写专用、严格校验扩展 `Origin`）直写 WebView2 原生 `CookieManager` 并秒切续播，**彻底消灭 Edge「是否打开 GhostTV？」系统弹窗**。若 GhostTV 尚未运行，会自动回退 `ghosttv://` 冷启动并在就绪后轮询 `/health` 补发一次登录态同步。
+   - **本地环回免弹窗直连 & 双向认证安全 Session 同步**：弹窗默认开启「同步当前站点登录态」。发送 Cookie 前，插件会先向 `http://127.0.0.1:17892/health?nonce=...` 发起随机 `HMAC-SHA256` 双向身份校验（一键安装自动写入本机 `pairing.json`，手动 zip 用户可在设置抽屉复制配对码粘贴），确认对方是真正的 GhostTV 后才携带 `X-GhostTV-Token` 发送白名单域名 Cookie（`.bilibili.com` / `.youtube.com` / `.twitch.tv`，严禁 `.google.com` 或读取硬盘 Cookie 数据库），直写 WebView2 原生 `CookieManager` 并秒切续播。若 GhostTV 尚未运行，则自动回退 `ghosttv://` 冷启动，待确认就绪后再暂停原视频并补发登录态。
 2. **免安装书签脚本（Bookmarklet）**：在 GhostTV **设置抽屉** 中获取一行书签脚本并拖到浏览器书签栏，无需安装扩展，任意浏览器点一下即可发送当前视频。
-3. **剪贴板全局热键（`Alt + Shift + V`）**：复制任意 B站 / YouTube / Twitch 或视频网址，无论在桌面还是游戏内按下 `Alt + Shift + V` 即可立即加载播放。
+3. **剪贴板全局热键（`Ctrl + Alt + Shift + V`）**：复制任意 B站 / YouTube / Twitch 或视频网址，无论在桌面还是游戏内按下 `Ctrl + Alt + Shift + V` 即可立即加载播放。
 
-> **老板键自动暂停 / 恢复**：按下 `Alt + Shift + H` 一键隐身时会自动暂停视频，再次呼出时自动恢复播放，再也不用担心隐身后还外放声音。
+> **老板键自动暂停 / 恢复**：按下 `Ctrl + Alt + Shift + H` 一键隐身时会自动暂停视频，再次呼出时自动恢复播放，再也不用担心隐身后还外放声音。
 
 ## 默认全局热键
 
+所有热键均可在设置抽屉内点击**实时录键**、单独**禁用**或**一键恢复默认**，若与其他软件冲突会逐条标红提示。
+
 | 功能 | 默认快捷键 |
 | --- | --- |
-| 切换鼠标穿透锁定 / 解锁 | `Alt + Shift + G` |
-| 老板键（一键隐身自动暂停 / 呼出恢复） | `Alt + Shift + H` |
-| 播放剪贴板中的视频链接 | `Alt + Shift + V` |
-| 播放 / 暂停 | `Alt + Shift + P` |
-| 快退 / 快进 10 秒 | `Alt + Shift + Left` / `Right` |
-| 透明度增加 / 降低（±10%） | `Alt + Shift + Up` / `Down` |
-| 切换纯净小电视模式 | `Alt + Shift + T` |
-| 切换 B站弹幕开关 | `Alt + Shift + D` |
-| 静音 / 取消静音 | `Alt + Shift + M` |
+| 切换鼠标穿透锁定 / 解锁 | `Ctrl + Alt + Shift + G` |
+| 老板键（一键隐身自动暂停 / 呼出恢复） | `Ctrl + Alt + Shift + H` |
+| 播放剪贴板中的视频链接 | `Ctrl + Alt + Shift + V` |
+| 播放 / 暂停 | `Ctrl + Alt + Shift + P` |
+| 快退 / 快进 10 秒 | `Ctrl + Alt + Shift + Left` / `Right` |
+| 透明度增加 / 降低（±10%） | `Ctrl + Alt + Shift + Up` / `Down` |
+| 切换纯净小电视模式 | `Ctrl + Alt + Shift + T` |
+| 切换 B站弹幕开关 | `Ctrl + Alt + Shift + D` |
+| 静音 / 取消静音 | `Ctrl + Alt + Shift + M` |
 
 ## 项目架构
 
@@ -86,7 +88,7 @@ GhostTV 在单个无边框系统窗口中维护两个**非重叠**子 Webview：
 - `chrome`：仅加载本地应用界面（`index.html`），拥有调用 GhostTV 控制命令的权限。
 - `stage`：加载外部视频站点（B站 / YouTube / Twitch）或本地首页（`player.html`）。**远端视频页面永远无法调用 Tauri 特权 IPC**，Rust 仅通过单向 `eval` 向注入桥发送播放控制指令。
 - 在 Windows 上，两个 Webview 共用**同一套 WebView2 环境**（复用同一组 Browser/GPU/Network 进程并配置轻量化缓存与 V8 堆上限，同时保留独立的渲染进程以维持安全隔离）；40px `chrome` 顶栏默认启用低内存目标级别，穿透锁定隐藏顶栏或老板键/托盘隐藏窗口时自动挂起闲置渲染进程（`TrySuspend`），解锁或唤回时立即恢复（`Resume`）。
-- 浏览器扩展本地交接服务仅绑定回环地址 `127.0.0.1:17892`，仅接受 `chrome-extension://` / `extension://` 来源并拒绝普通网页与 DNS 重绑定请求；所有 Cookie 经 `ghost-core` 按目标视频域白名单校验后直写 WebView2 原生 `CookieManager`，无任何 GET 读取接口，绝不读取/解密硬盘浏览器数据库，也绝不将 Cookie 写入日志、`config.json` 或 `ghosttv://` 链接。
+- 浏览器扩展本地交接服务仅绑定回环地址 `127.0.0.1:17892`，使用本机持久化 256 位随机配对密钥完成双向认证（`GET /health?nonce=...` 的 `HMAC-SHA256` 挑战响应 + `POST /handoff` 在读取 body 前常量时间校验 `X-GhostTV-Token`），对每条连接施加总超时截止时间并在端口冲突时显式告警；同时严格校验 `Host` / 扩展 `Origin` 与视频域 Cookie 白名单，无任何 GET 读取接口，绝不读取/解密硬盘浏览器数据库，也绝不将密钥或 Cookie 写入日志、`config.json` 或 `ghosttv://` 链接。
 
 ## 本地开发与构建
 

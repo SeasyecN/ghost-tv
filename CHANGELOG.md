@@ -2,6 +2,15 @@
 
 All notable changes to **GhostTV** are documented in this file.
 
+## v0.3.1 (2026-12-24)
+
+### 亮点摘要 / Highlights
+- **安全加固：本地环回双向认证 & 端口冲突显式告警**：为 `127.0.0.1:17892` 交接服务引入本机持久化 256 位随机配对密钥（Windows `BCryptGenRandom`，绝不写入 `config.json`/日志/Git）。浏览器扩展在发送任何 Cookie 前强制先通过 `GET /health?nonce=...` 的 `HMAC-SHA256` 挑战响应验证对端身份；服务端在读取 body 前校验 `Host`、扩展 `Origin` 与 `X-GhostTV-Token`，对整条 TCP 连接设置绝对截止时间防止慢连接占槽 DoS，并在端口被占用时显式提示用户。内置一键安装自动写入本机 `pairing.json` 全程无感，设置抽屉同时提供配对码复制/重新生成以兼容手动解压 zip。
+- **安全加固：消除裸 EXE 劫持与网页脚本伪造点击**：`explorer.exe` 改用 `GetWindowsDirectoryW` 绝对路径，Edge/Chrome 仅接受可信绝对路径及经校验的 `App Paths` 注册表项；扩展悬浮胶囊改用 `closed` Shadow DOM、校验 `event.isTrusted` 并增加防连点节流。
+- **并发与状态机全面修复**：统一主线程按代次调度布局、显隐与 WebView2 `TrySuspend` 回调，仅在真实 `visible -> hidden` 转换时推进 `visibility_seq`；`OverlayEngine` 采用单写者 + `alpha_gen` 并在写入前重申 `WS_EX_LAYERED`；`pending_seek` 绑定目标 URL、导航代次与 WebView2 `NavigationId`/`IsSuccess`；支持 HTTP/URI 同 `requestId` 去重、同 URL 注入 Cookie 后 `Reload()`、显式解除已有 Ghost 锁，并完整反馈 Cookie 写入成功/过滤/失败数量；冷启动轮询延长至约 12 秒并在收到确认 ACK 后再暂停原视频。
+- **低冲突默认热键 & 实时录键器**：默认全局热键升级为低冲突的 `Ctrl + Alt + Shift + *`，设置抽屉新增点击录键、单条禁用、一键恢复默认与逐条冲突高亮。
+- **Security, Concurrency Hardening & Hotkey Recorder**: Added mutual `HMAC-SHA256` pairing auth with absolute TCP deadlines and port-conflict warnings, eliminated bare-executable search-path hijacking, hardened the companion extension (`closed` Shadow DOM, `isTrusted` checks, ACK-before-pause, 12s cold-start retries, Cookie failure reporting), serialized main-thread layout/visibility/alpha/navigation state machines, and upgraded defaults to `Ctrl+Alt+Shift+*` with an interactive hotkey recorder.
+
 ## v0.3.0 (2026-12-23)
 
 ### 亮点摘要 / Highlights

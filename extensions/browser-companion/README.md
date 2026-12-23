@@ -4,9 +4,10 @@
 
 轻量零依赖 Manifest V3 扩展，原生支持 **Microsoft Edge** 与 **Google Chrome**：
 - **视频页悬浮胶囊**：在 B站 / YouTube / Twitch 播放页右上角显示半透明 `👻 摸鱼` 按钮，点击即可同步当前进度、暂停原视频并直连 GhostTV 穿透播放。
-- **本地环回免弹窗直连**：GhostTV 运行中时优先通过 `http://127.0.0.1:17892/handoff` 秒级直连，**彻底消除浏览器「是否打开 GhostTV？」系统确认弹窗**；GhostTV 未运行时自动回退 `ghosttv://` 冷启动并在就绪后轮询 `/health` 补发 Session 同步。
+- **本地环回免弹窗直连与双向认证**：GhostTV 运行中时先通过 `GET /health?nonce=...` 校验随机 `HMAC-SHA256` 挑战响应，确认对方是本机 GhostTV 后再携带 `X-GhostTV-Token` 向 `http://127.0.0.1:17892/handoff` 发送请求（未配对或校验失败绝不发送 Cookie），**彻底消除系统确认弹窗**；未运行时自动回退 `ghosttv://` 冷启动，待就绪确认后暂停原视频并补发 Session 同步。
+- **配对方式**：通过 GhostTV 内置「一键安装」会自动在 `%LOCALAPPDATA%\GhostTV\browser-extension\` 写入本机 `pairing.json`（全程无感）；若手动解压独立 zip 加载，只需在 GhostTV 设置抽屉点击 **「复制配对码」**，粘贴到扩展弹窗「手动配对」输入框中保存即可。
 - **白名单登录态同步（可选开关，默认开启）**：仅通过官方 `chrome.cookies` API 读取目标视频站白名单域名（`.bilibili.com` / `.youtube.com` / `.twitch.tv`），严格排除 `.google.com` 与其他无关域名，直写 GhostTV WebView2 原生 `CookieManager`（不读硬盘 Cookie 数据库、不打印日志、不写入 `ghosttv://` URL 或 `config.json`）。
-- **扩展弹窗与右键菜单**：自由选择「一键穿透播放」或「悬浮窗口播放（带顶栏）」，支持开关“发送后自动暂停浏览器原视频”与“同步当前站点登录态（免重新登录/保原画）”。
+- **扩展弹窗与右键菜单**：自由选择「一键穿透播放」或「悬浮窗口播放（带顶栏）」，支持开关“确认直连后暂停浏览器原视频”与“同步当前站点登录态”。
 
 > **推荐安装方式**：无需手动下载 zip，直接在 GhostTV **首页** 或 **设置抽屉** 点击 **「一键安装 Edge 插件」** / **「安装 Chrome 插件」**，程序会自动释放最新插件到 `%LOCALAPPDATA%\GhostTV\browser-extension\`、复制路径到剪贴板并拉起浏览器扩展页。
 
@@ -28,10 +29,11 @@
 ## English Installation Guide
 
 ### Option 1: Built-in One-Click Installer (Recommended)
-1. Click **"一键安装 Edge 插件"** or **"安装 Chrome 插件"** on GhostTV's home screen or in **Settings**. GhostTV extracts the bundled extension to `%LOCALAPPDATA%\GhostTV\browser-extension\`, copies the path to your clipboard, and opens `edge://extensions` (or `chrome://extensions`).
+1. Click **"一键安装 Edge 插件"** or **"安装 Chrome 插件"** on GhostTV's home screen or in **Settings**. GhostTV extracts the bundled extension and a local `pairing.json` token to `%LOCALAPPDATA%\GhostTV\browser-extension\`, copies the path to your clipboard, and opens `edge://extensions` (or `chrome://extensions`).
 2. Enable **Developer mode**, click **Load unpacked**, press `Ctrl+V` in the folder dialog, and press Enter.
 
 ### Option 2: Manual Load (Standalone Zip)
 1. Extract `GhostTV_*_browser-extension.zip` to a permanent folder (or use `extensions/browser-companion/` from this repo).
 2. Open `edge://extensions` (or `chrome://extensions`) and enable **Developer mode**.
 3. Click **Load unpacked** and select the folder containing `manifest.json`.
+4. Copy the pairing code from GhostTV **Settings → 复制配对码** and paste it into the extension popup (**手动配对**) so cookie sync passes mutual authentication.
