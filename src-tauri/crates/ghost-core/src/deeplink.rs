@@ -197,7 +197,7 @@ fn percent_decode(input: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
-fn normalize_http_url(raw: &str) -> Option<String> {
+pub(crate) fn normalize_http_url(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     let (scheme, rest) = if let Some(rest) = strip_prefix_ignore_ascii_case(trimmed, "https://") {
         ("https://", rest)
