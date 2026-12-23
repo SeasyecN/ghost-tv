@@ -28,3 +28,13 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Local AI rules & personal planning docs
+AGENTS.md
+CLAUDE.md
+DESIGN.md
+TODO.md
+PRD.md
+PRD-*.md
+docs/PLAN.md
+
