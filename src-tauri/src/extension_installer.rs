@@ -3,7 +3,16 @@
 //! Uses `include_bytes!` directly against `extensions/browser-companion/` so both the NSIS
 //! installer and the single-file portable executable ship the exact same extension source
 //! with zero manual copies or zip downloads.
+//!
+//! Security hardening:
+//! - Never launches bare executable names (`explorer.exe`, `msedge.exe`, `chrome.exe`) to avoid
+//!   Windows executable search-path hijacking next to portable binaries.
+//! - Resolves `%SystemRoot%\explorer.exe` via `GetWindowsDirectoryW` and resolves browsers strictly
+//!   from trusted install directories or validated `App Paths` registry entries.
+//! - Writes the local per-machine `pairing.json` into the extracted directory (never into the
+//!   repository or public release zip) so built-in one-click installs pair seamlessly.
 
+use crate::handoff::write_extension_pairing_file;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -122,6 +131,7 @@ pub struct ExtensionInstallResult {
 pub fn install_browser_extension_impl(
     app: &AppHandle,
     browser: &str,
+    pairing_token: &str,
 ) -> Result<ExtensionInstallResult, String> {
     let target = BrowserTarget::parse(browser)
         .ok_or_else(|| "不支持的浏览器选项，请选择 Edge、Chrome 或打开插件目录。".to_string())?;
@@ -129,6 +139,8 @@ pub fn install_browser_extension_impl(
     let install_dir = resolve_extension_dir(app);
     extract_embedded_extension(&install_dir)
         .map_err(|_| "释放内置浏览器扩展文件失败，请检查本地应用目录权限后重试。".to_string())?;
+    write_extension_pairing_file(&install_dir, pairing_token)
+        .map_err(|_| "写入本地扩展配对配置失败，请检查本地应用目录权限后重试。".to_string())?;
 
     let display_dir = clean_display_path(&install_dir);
     let clipboard_copied = app.clipboard().write_text(display_dir.clone()).is_ok();
@@ -140,9 +152,9 @@ pub fn install_browser_extension_impl(
                 let msg = if EDGE_ADDONS_STORE_ID.is_some() {
                     "已打开 Microsoft Edge 扩展商店页面，点击「获取」即可完成安装。".to_string()
                 } else if clipboard_copied {
-                    "已复制扩展目录并打开 Edge 扩展页：打开「开发人员模式」→「加载解压缩的扩展」→ Ctrl+V 回车。".to_string()
+                    "已写入本地配对凭证并打开 Edge 扩展页：打开「开发人员模式」→「加载解压缩的扩展」→ Ctrl+V 回车。".to_string()
                 } else {
-                    "已释放扩展并打开 Edge 扩展页：打开「开发人员模式」→「加载解压缩的扩展」并选择 GhostTV 插件目录。".to_string()
+                    "已释放扩展并写入配对凭证：请在 Edge 扩展页打开「开发人员模式」→「加载解压缩的扩展」选择 GhostTV 插件目录。".to_string()
                 };
                 (true, msg)
             } else {
@@ -160,9 +172,9 @@ pub fn install_browser_extension_impl(
         BrowserTarget::Chrome => {
             if launch_browser("chrome", "chrome://extensions") {
                 let msg = if clipboard_copied {
-                    "已复制扩展目录并打开 Chrome 扩展页：打开「开发者模式」→「加载已解压的扩展程序」→ Ctrl+V 回车。".to_string()
+                    "已写入本地配对凭证并打开 Chrome 扩展页：打开「开发者模式」→「加载已解压的扩展程序」→ Ctrl+V 回车。".to_string()
                 } else {
-                    "已释放扩展并打开 Chrome 扩展页：打开「开发者模式」→「加载已解压的扩展程序」并选择 GhostTV 插件目录。".to_string()
+                    "已释放扩展并写入配对凭证：请在 Chrome 扩展页打开「开发者模式」→「加载已解压的扩展程序」选择 GhostTV 插件目录。".to_string()
                 };
                 (true, msg)
             } else {
@@ -180,10 +192,10 @@ pub fn install_browser_extension_impl(
         BrowserTarget::OpenFolder => {
             let opened = open_directory(&install_dir);
             let msg = match (opened, clipboard_copied) {
-                (true, true) => "已打开插件目录并复制路径，可直接粘贴加载。".to_string(),
-                (true, false) => "已打开插件目录。".to_string(),
-                (false, true) => "已复制插件目录路径，请手动在文件管理器中打开。".to_string(),
-                (false, false) => "插件文件已更新到固定目录。".to_string(),
+                (true, true) => "已更新插件与配对凭证、打开目录并复制路径，可直接粘贴加载。".to_string(),
+                (true, false) => "已更新插件与配对凭证并打开目录。".to_string(),
+                (false, true) => "已更新插件与配对凭证并复制路径，请手动在文件管理器中打开。".to_string(),
+                (false, false) => "插件文件与配对凭证已更新到固定目录。".to_string(),
             };
             (opened, msg)
         }
@@ -196,6 +208,15 @@ pub fn install_browser_extension_impl(
         clipboard_copied,
         message,
     })
+}
+
+/// Refreshes `pairing.json` inside the already-extracted extension directory when the user
+/// regenerates their pairing token, keeping built-in one-click installs seamlessly in sync.
+pub fn sync_extension_pairing_if_installed(app: &AppHandle, pairing_token: &str) {
+    let install_dir = resolve_extension_dir(app);
+    if install_dir.join("manifest.json").is_file() {
+        let _ = write_extension_pairing_file(&install_dir, pairing_token);
+    }
 }
 
 fn edge_target_url() -> String {
@@ -242,12 +263,151 @@ fn clean_display_path(path: &Path) -> String {
     raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_string()
 }
 
+#[cfg(any(windows, test))]
+fn is_valid_resolved_executable(
+    candidate: &Path,
+    expected_filename: &str,
+    forbidden_dir: Option<&Path>,
+) -> bool {
+    let raw = candidate.to_string_lossy();
+    if raw.starts_with(r"\\") || raw.starts_with("//") {
+        return false;
+    }
+    let has_drive_prefix = {
+        let bytes = raw.as_bytes();
+        bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && matches!(bytes[2], b'\\' | b'/')
+    };
+    if !has_drive_prefix && !candidate.is_absolute() {
+        return false;
+    }
+    let trimmed = raw.trim_end_matches(['\\', '/']);
+    let (parent_part, file_name) = match trimmed.rfind(['\\', '/']) {
+        Some(idx) => (&trimmed[..idx], &trimmed[idx + 1..]),
+        None => return false,
+    };
+    if !file_name.eq_ignore_ascii_case(expected_filename) {
+        return false;
+    }
+    if let Some(forbidden) = forbidden_dir {
+        let p_norm = parent_part.to_ascii_lowercase().replace('/', "\\");
+        let f_norm = forbidden
+            .to_string_lossy()
+            .trim_end_matches(['\\', '/'])
+            .to_ascii_lowercase()
+            .replace('/', "\\");
+        if p_norm == f_norm {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(windows)]
+fn resolve_windows_explorer_path() -> Option<PathBuf> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use windows::Win32::System::SystemInformation::GetWindowsDirectoryW;
+
+    let mut buf = vec![0u16; 260];
+    let len = unsafe { GetWindowsDirectoryW(Some(&mut buf)) } as usize;
+    if len == 0 {
+        return None;
+    }
+    if len >= buf.len() {
+        buf.resize(len + 1, 0);
+        let len2 = unsafe { GetWindowsDirectoryW(Some(&mut buf)) } as usize;
+        if len2 == 0 || len2 >= buf.len() {
+            return None;
+        }
+        buf.truncate(len2);
+    } else {
+        buf.truncate(len);
+    }
+
+    let explorer = PathBuf::from(OsString::from_wide(&buf)).join("explorer.exe");
+    if is_valid_resolved_executable(&explorer, "explorer.exe", None) && explorer.is_file() {
+        Some(explorer)
+    } else {
+        None
+    }
+}
+
+#[cfg(windows)]
+fn query_app_paths_registry(exe_name: &str) -> Option<PathBuf> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{
+        RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
+    };
+
+    let subkey: Vec<u16> = format!(
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe_name}"
+    )
+    .encode_utf16()
+    .chain(std::iter::once(0))
+    .collect();
+    let flags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ;
+
+    for hive in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+        let mut size_bytes: u32 = 0;
+        let query_status = unsafe {
+            RegGetValueW(
+                hive,
+                PCWSTR::from_raw(subkey.as_ptr()),
+                PCWSTR::null(),
+                flags,
+                None,
+                None,
+                Some(&mut size_bytes),
+            )
+        };
+        if query_status != ERROR_SUCCESS || !(2..=32 * 1024).contains(&size_bytes) {
+            continue;
+        }
+        let mut buf = vec![0u16; (size_bytes as usize).div_ceil(2) + 1];
+        let mut read_bytes = (buf.len() * 2) as u32;
+        let read_status = unsafe {
+            RegGetValueW(
+                hive,
+                PCWSTR::from_raw(subkey.as_ptr()),
+                PCWSTR::null(),
+                flags,
+                None,
+                Some(buf.as_mut_ptr().cast()),
+                Some(&mut read_bytes),
+            )
+        };
+        if read_status != ERROR_SUCCESS {
+            continue;
+        }
+        let nul_pos = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        let raw_str = OsString::from_wide(&buf[..nul_pos])
+            .to_string_lossy()
+            .trim()
+            .trim_matches('"')
+            .to_string();
+        if !raw_str.is_empty() {
+            return Some(PathBuf::from(raw_str));
+        }
+    }
+    None
+}
+
 fn launch_browser(browser: &str, url: &str) -> bool {
     #[cfg(windows)]
     {
         use std::process::Command;
 
-        let (exe_name, candidates) = match browser {
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf));
+
+        let (exe_name, mut candidates): (&str, Vec<PathBuf>) = match browser {
             "edge" => (
                 "msedge.exe",
                 [
@@ -257,7 +417,10 @@ fn launch_browser(browser: &str, url: &str) -> bool {
                         .map(|p| PathBuf::from(p).join(r"Microsoft\Edge\Application\msedge.exe")),
                     std::env::var_os("LOCALAPPDATA")
                         .map(|p| PathBuf::from(p).join(r"Microsoft\Edge\Application\msedge.exe")),
-                ],
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
             ),
             "chrome" => (
                 "chrome.exe",
@@ -268,17 +431,28 @@ fn launch_browser(browser: &str, url: &str) -> bool {
                         .map(|p| PathBuf::from(p).join(r"Google\Chrome\Application\chrome.exe")),
                     std::env::var_os("LOCALAPPDATA")
                         .map(|p| PathBuf::from(p).join(r"Google\Chrome\Application\chrome.exe")),
-                ],
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
             ),
             _ => return false,
         };
 
-        for path in candidates.into_iter().flatten() {
-            if path.is_file() && Command::new(path).arg(url).spawn().is_ok() {
+        if let Some(reg_path) = query_app_paths_registry(exe_name) {
+            candidates.push(reg_path);
+        }
+
+        // Never fall back to bare executable names.
+        for path in candidates {
+            if is_valid_resolved_executable(&path, exe_name, exe_dir.as_deref())
+                && path.is_file()
+                && Command::new(path).arg(url).spawn().is_ok()
+            {
                 return true;
             }
         }
-        Command::new(exe_name).arg(url).spawn().is_ok()
+        false
     }
 
     #[cfg(not(windows))]
@@ -293,7 +467,10 @@ fn open_directory(dir: &Path) -> bool {
 
     #[cfg(windows)]
     {
-        Command::new("explorer.exe")
+        let Some(explorer) = resolve_windows_explorer_path() else {
+            return false;
+        };
+        Command::new(explorer)
             .arg(clean_display_path(dir))
             .spawn()
             .is_ok()
@@ -327,5 +504,35 @@ mod tests {
         );
         assert_eq!(edge_target_url(), "edge://extensions");
         assert_eq!(EMBEDDED_EXTENSION_FILES.len(), 9);
+    }
+
+    #[test]
+    fn rejects_bare_unc_wrong_name_and_portable_dir_executables() {
+        let portable_dir = Path::new(r"C:\Downloads\GhostTV");
+        assert!(!is_valid_resolved_executable(
+            Path::new("explorer.exe"),
+            "explorer.exe",
+            Some(portable_dir)
+        ));
+        assert!(!is_valid_resolved_executable(
+            Path::new(r"\\attacker\share\msedge.exe"),
+            "msedge.exe",
+            Some(portable_dir)
+        ));
+        assert!(!is_valid_resolved_executable(
+            Path::new(r"C:\Downloads\GhostTV\msedge.exe"),
+            "msedge.exe",
+            Some(portable_dir)
+        ));
+        assert!(!is_valid_resolved_executable(
+            Path::new(r"C:\Program Files\Other\evil.exe"),
+            "msedge.exe",
+            Some(portable_dir)
+        ));
+        assert!(is_valid_resolved_executable(
+            Path::new(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
+            "msedge.exe",
+            Some(portable_dir)
+        ));
     }
 }
