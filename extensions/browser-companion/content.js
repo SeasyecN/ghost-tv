@@ -5,6 +5,7 @@
   window.__GHOSTTV_COMPANION_LOADED__ = true;
 
   const PILL_HOST_ID = "ghosttv-companion-pill-host";
+  const CLICK_THROTTLE_MS = 1200;
   const VIDEO_SELECTORS = [
     ".bpx-player-video-wrap video",
     "#bilibili-player video",
@@ -14,18 +15,24 @@
     ".video-player__container video",
   ];
 
-  // Cached synchronously so fallback protocol navigation stays responsive.
   let savedPauseSource = true;
   let savedSyncCookies = true;
+  let activeVideoEl = null;
+  let pendingRequestId = null;
+  let lastClickAt = 0;
+  let sendingInFlight = false;
 
   function syncStoredSettings() {
     if (!chrome?.storage?.local) return;
     try {
-      chrome.storage.local.get({ pauseSource: true, syncCookies: true }, (result) => {
-        if (chrome.runtime?.lastError) return;
-        savedPauseSource = result.pauseSource !== false;
-        savedSyncCookies = result.syncCookies !== false;
-      });
+      chrome.storage.local.get(
+        { pauseSource: true, syncCookies: true },
+        (result) => {
+          if (chrome.runtime?.lastError) return;
+          savedPauseSource = result.pauseSource !== false;
+          savedSyncCookies = result.syncCookies !== false;
+        }
+      );
     } catch {
       // Ignore storage access errors in restricted frames
     }
@@ -77,46 +84,63 @@
     return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
   }
 
-  function buildGhostUrl(targetUrl, seconds, autoGhost) {
-    const safeSeconds = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
-    const ghostFlag = autoGhost ? 1 : 0;
-    return `ghosttv://play?url=${encodeURIComponent(targetUrl)}&t=${safeSeconds}&ghost=${ghostFlag}`;
-  }
-
-  function launchGhostProtocol(ghostUrl) {
-    const anchor = document.createElement("a");
-    anchor.href = ghostUrl;
-    anchor.rel = "noopener noreferrer";
-    anchor.style.display = "none";
-    const mount = document.body || document.documentElement;
-    if (mount) {
-      mount.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-    } else {
-      window.location.href = ghostUrl;
-    }
-  }
-
-  function prepareVideoPayload({ url, pauseSource = true } = {}) {
-    const hasCustomUrl = typeof url === "string" && url.length > 0;
-    const targetUrl = hasCustomUrl ? url : window.location.href;
-    const video = hasCustomUrl ? null : findPrimaryVideo();
-    const seconds = hasCustomUrl ? 0 : getVideoTimestamp(video);
-
-    if (pauseSource && video && !video.paused) {
+  function pauseSourceVideo() {
+    const video = activeVideoEl || findPrimaryVideo();
+    if (video && !video.paused) {
       try {
         video.pause();
       } catch {
         // Ignore playback pause errors
       }
     }
+  }
 
+  function buildGhostUrl(targetUrl, seconds, autoGhost, requestId) {
+    const safeSeconds =
+      Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+    const ghostFlag = autoGhost ? 1 : 0;
+    const ridParam = requestId ? `&rid=${encodeURIComponent(requestId)}` : "";
+    return `ghosttv://play?url=${encodeURIComponent(targetUrl)}&t=${safeSeconds}&ghost=${ghostFlag}${ridParam}`;
+  }
+
+  function launchGhostProtocol(ghostUrl) {
+    try {
+      const anchor = document.createElement("a");
+      anchor.href = ghostUrl;
+      anchor.rel = "noopener noreferrer";
+      anchor.style.display = "none";
+      const mount = document.body || document.documentElement;
+      if (mount) {
+        mount.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      } else {
+        window.location.href = ghostUrl;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function prepareVideoPayload({ url } = {}) {
+    const hasCustomUrl = typeof url === "string" && url.length > 0;
+    const targetUrl = hasCustomUrl ? url : window.location.href;
+    const video = hasCustomUrl ? null : findPrimaryVideo();
+    const seconds = hasCustomUrl ? 0 : getVideoTimestamp(video);
+    if (!hasCustomUrl) {
+      activeVideoEl = video;
+    }
     return { ok: true, url: targetUrl, seconds };
   }
 
-  function sendViaBackground({ url, autoGhost = true, pauseSource = true, syncCookies = savedSyncCookies } = {}) {
-    const prepared = prepareVideoPayload({ url, pauseSource });
+  function sendViaBackground({
+    url,
+    autoGhost = true,
+    pauseSource = true,
+    syncCookies = savedSyncCookies,
+  } = {}) {
+    const prepared = prepareVideoPayload({ url });
     const fallbackUrl = buildGhostUrl(prepared.url, prepared.seconds, autoGhost);
 
     return new Promise((resolve) => {
@@ -127,40 +151,105 @@
             url: prepared.url,
             t: prepared.seconds,
             autoGhost,
+            pauseSource,
             syncCookies,
             allowTabFallback: false,
           },
           (response) => {
-            if (chrome.runtime?.lastError || !response || !response.ok) {
-              launchGhostProtocol(fallbackUrl);
-              resolve({ ok: true, mode: "deeplink", seconds: prepared.seconds });
+            if (chrome.runtime?.lastError || !response) {
+              resolve({ ok: false, error: "extension_error" });
               return;
             }
-            if (response.mode === "deeplink") {
-              launchGhostProtocol(response.ghostUrl || fallbackUrl);
-              resolve({ ok: true, mode: "deeplink", seconds: prepared.seconds });
+            if (!response.ok) {
+              resolve(response);
               return;
             }
-            resolve({ ok: true, mode: "loopback", seconds: prepared.seconds });
+            if (response.mode === "loopback") {
+              pendingRequestId = null;
+              if (pauseSource) {
+                pauseSourceVideo();
+              }
+              resolve({
+                ok: true,
+                mode: "loopback",
+                seconds: prepared.seconds,
+                cookiesApplied: response.cookiesApplied || 0,
+                cookiesRejected: response.cookiesRejected || 0,
+                cookiesFailed: response.cookiesFailed || 0,
+              });
+              return;
+            }
+            // Cold-start URI fallback: keep original video playing until confirmed ACK arrives.
+            pendingRequestId = response.requestId || null;
+            const launched = launchGhostProtocol(
+              response.ghostUrl || fallbackUrl
+            );
+            resolve({
+              ok: true,
+              mode: "deeplink",
+              pendingConfirm: true,
+              launched,
+              seconds: prepared.seconds,
+            });
           }
         );
       } catch {
-        launchGhostProtocol(fallbackUrl);
-        resolve({ ok: true, mode: "deeplink", seconds: prepared.seconds });
+        resolve({ ok: false, error: "extension_error" });
       }
     });
   }
 
+  let pillHost = null;
+  let pillButton = null;
+  let feedbackTimer = null;
+
+  function showPillFeedback(text, stateClass = "sent", resetMs = 1800) {
+    if (!pillButton) return;
+    if (feedbackTimer) {
+      window.clearTimeout(feedbackTimer);
+      feedbackTimer = null;
+    }
+    pillButton.classList.remove("sent", "warn", "err");
+    if (stateClass) {
+      pillButton.classList.add(stateClass);
+    }
+    pillButton.textContent = text;
+    if (resetMs > 0) {
+      feedbackTimer = window.setTimeout(() => {
+        if (pillButton) {
+          pillButton.classList.remove("sent", "warn", "err");
+          pillButton.textContent = "👻 摸鱼";
+        }
+      }, resetMs);
+    }
+  }
+
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (!message) {
+    if (!message || typeof message.type !== "string") {
       return false;
     }
     if (message.type === "GHOSTTV_PREPARE") {
-      const prepared = prepareVideoPayload({
-        url: message.url,
-        pauseSource: message.pauseSource !== false,
-      });
+      const prepared = prepareVideoPayload({ url: message.url });
       sendResponse(prepared);
+      return false;
+    }
+    if (message.type === "GHOSTTV_HANDOFF_CONFIRMED") {
+      if (
+        !pendingRequestId ||
+        !message.requestId ||
+        message.requestId === pendingRequestId
+      ) {
+        pendingRequestId = null;
+        if (message.pauseSource !== false && savedPauseSource) {
+          pauseSourceVideo();
+        }
+        if ((message.cookiesFailed || 0) > 0) {
+          showPillFeedback("⚠ 部分Cookie失败", "warn", 2600);
+        } else {
+          showPillFeedback("✓ 已直连", "sent", 1800);
+        }
+      }
+      sendResponse({ ok: true });
       return false;
     }
     if (message.type === "GHOSTTV_SEND") {
@@ -220,7 +309,9 @@
       ) {
         return false;
       }
-      return /^\/videos\/\d+/i.test(path) || /^\/[A-Za-z0-9_]{2,32}\/?$/.test(path);
+      return (
+        /^\/videos\/\d+/i.test(path) || /^\/[A-Za-z0-9_]{2,32}\/?$/.test(path)
+      );
     }
 
     return false;
@@ -238,10 +329,6 @@
     );
   }
 
-  let pillHost = null;
-  let pillButton = null;
-  let feedbackTimer = null;
-
   function mountPill() {
     if (pillHost && document.documentElement.contains(pillHost)) {
       pillHost.style.display = document.fullscreenElement ? "none" : "block";
@@ -256,7 +343,8 @@
       pillHost.style.display = "none";
     }
 
-    const shadow = pillHost.attachShadow({ mode: "open" });
+    // Closed Shadow DOM prevents page scripts from inspecting or synthesizing clicks on our button.
+    const shadow = pillHost.attachShadow({ mode: "closed" });
 
     const style = document.createElement("style");
     style.textContent = `
@@ -309,40 +397,73 @@
         border-color: rgba(56, 189, 248, 0.92);
         background: linear-gradient(135deg, rgba(14, 116, 144, 0.92), rgba(107, 33, 168, 0.92));
       }
+      .ghosttv-pill.warn {
+        opacity: 1;
+        border-color: rgba(245, 158, 11, 0.9);
+        background: rgba(120, 53, 15, 0.92);
+      }
+      .ghosttv-pill.err {
+        opacity: 1;
+        border-color: rgba(244, 63, 94, 0.9);
+        background: rgba(136, 19, 55, 0.92);
+      }
     `;
 
     pillButton = document.createElement("button");
     pillButton.type = "button";
     pillButton.className = "ghosttv-pill";
     pillButton.textContent = "👻 摸鱼";
-    pillButton.title = "发送到 GhostTV 穿透播放（自动同步进度并暂停原视频）";
+    pillButton.title = "发送到 GhostTV 穿透播放（直连确认后自动暂停原视频）";
 
     pillButton.addEventListener("click", (event) => {
+      // Strictly reject synthetic/untrusted clicks triggered by page scripts.
+      if (!event.isTrusted) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
 
-      if (feedbackTimer) {
-        window.clearTimeout(feedbackTimer);
+      const now = Date.now();
+      if (sendingInFlight || now - lastClickAt < CLICK_THROTTLE_MS) {
+        return;
       }
-      pillButton.classList.add("sent");
-      pillButton.textContent = "⏳ 连接中";
+      lastClickAt = now;
+      sendingInFlight = true;
+
+      showPillFeedback("⏳ 连接中", "sent", 0);
 
       void sendViaBackground({
         autoGhost: true,
         pauseSource: savedPauseSource,
         syncCookies: savedSyncCookies,
-      }).then((result) => {
-        if (!pillButton) return;
-        pillButton.classList.add("sent");
-        pillButton.textContent =
-          result && result.mode === "loopback" ? "✓ 已直连" : "✓ 启动中";
-        feedbackTimer = window.setTimeout(() => {
-          if (pillButton) {
-            pillButton.classList.remove("sent");
-            pillButton.textContent = "👻 摸鱼";
+      })
+        .then((result) => {
+          if (!result || !result.ok) {
+            const err = result && result.error;
+            if (err === "unpaired") {
+              showPillFeedback("🔑 请先配对", "warn", 2600);
+            } else if (err === "pairing_mismatch") {
+              showPillFeedback("⚠ 身份校验失败", "err", 2800);
+            } else if (err === "superseded") {
+              showPillFeedback("👻 摸鱼", "", 0);
+            } else {
+              showPillFeedback("✕ 发送失败", "err", 2400);
+            }
+            return;
           }
-        }, 1600);
-      });
+          if (result.mode === "loopback") {
+            if ((result.cookiesFailed || 0) > 0) {
+              showPillFeedback("⚠ 部分Cookie失败", "warn", 2600);
+            } else {
+              showPillFeedback("✓ 已直连", "sent", 1600);
+            }
+          } else {
+            showPillFeedback("⏳ 待确认启动", "warn", 2800);
+          }
+        })
+        .finally(() => {
+          sendingInFlight = false;
+        });
     });
 
     shadow.appendChild(style);

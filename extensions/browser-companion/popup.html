@@ -16,7 +16,9 @@
         --text-muted: #64748b;
         --accent-cyan: #38bdf8;
         --accent-violet: #a855f7;
+        --warn: #fbbf24;
         --danger: #f43f5e;
+        --ok: #34d399;
       }
 
       * {
@@ -27,7 +29,7 @@
       body {
         margin: 0;
         padding: 0;
-        width: 260px;
+        width: 276px;
         background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.14), transparent 55%),
           radial-gradient(circle at bottom left, rgba(168, 85, 247, 0.14), transparent 55%),
           var(--bg-deep);
@@ -136,6 +138,22 @@
         border-color: var(--border-strong);
       }
 
+      .btn-mini {
+        width: auto;
+        padding: 4px 8px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-primary);
+        background: rgba(30, 41, 68, 0.85);
+        border: 1px solid var(--border-subtle);
+        cursor: pointer;
+      }
+
+      .btn-mini:hover {
+        border-color: var(--border-strong);
+      }
+
       .option-row {
         display: flex;
         align-items: center;
@@ -155,6 +173,7 @@
       }
 
       .option-row input[type="checkbox"] {
+        flex-shrink: 0;
         margin: 0;
         width: 14px;
         height: 14px;
@@ -162,10 +181,74 @@
         cursor: pointer;
       }
 
+      .pair-box {
+        border-radius: 8px;
+        padding: 8px 10px;
+        background: rgba(17, 22, 37, 0.78);
+        border: 1px solid var(--border-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .pair-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 11px;
+      }
+
+      .pair-badge {
+        color: var(--ok);
+        font-weight: 600;
+      }
+
+      .pair-badge.unpaired {
+        color: var(--warn);
+      }
+
+      .pair-toggle {
+        border: none;
+        background: transparent;
+        color: var(--accent-cyan);
+        font-size: 11px;
+        cursor: pointer;
+        padding: 0;
+      }
+
+      .pair-editor {
+        display: none;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .pair-editor.open {
+        display: flex;
+      }
+
+      .pair-input {
+        width: 100%;
+        padding: 6px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--border-subtle);
+        background: rgba(9, 12, 20, 0.9);
+        color: var(--text-primary);
+        font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+        font-size: 10.5px;
+        user-select: text;
+      }
+
+      .pair-actions {
+        display: flex;
+        gap: 6px;
+        justify-content: flex-end;
+      }
+
       .status {
         min-height: 16px;
         font-size: 11px;
-        line-height: 1.4;
+        line-height: 1.45;
         color: var(--accent-cyan);
         text-align: center;
         display: none;
@@ -175,8 +258,25 @@
         display: block;
       }
 
+      .status.warn {
+        color: var(--warn);
+      }
+
       .status.error {
         color: var(--danger);
+      }
+
+      .fallback-link {
+        display: none;
+        text-align: center;
+        font-size: 11px;
+        color: var(--accent-cyan);
+        text-decoration: underline;
+        cursor: pointer;
+      }
+
+      .fallback-link.visible {
+        display: block;
       }
 
       .footer {
@@ -218,19 +318,42 @@
 
       <label class="option-row" for="toggle-pause">
         <input id="toggle-pause" type="checkbox" checked />
-        <span>发送后自动暂停浏览器原视频</span>
+        <span>确认直连后暂停浏览器原视频</span>
       </label>
 
       <label class="option-row" for="toggle-sync-cookies">
         <input id="toggle-sync-cookies" type="checkbox" checked />
-        <span>同步当前站点登录态（免重新登录/保原画）</span>
+        <span>同步当前站点登录态（双向校验安全传输）</span>
       </label>
 
+      <section class="pair-box">
+        <div class="pair-header">
+          <span id="pair-status" class="pair-badge">正在检查配对状态...</span>
+          <button id="btn-pair-toggle" class="pair-toggle" type="button">手动配对</button>
+        </div>
+        <div id="pair-editor" class="pair-editor">
+          <input
+            id="pair-input"
+            class="pair-input"
+            type="password"
+            autocomplete="off"
+            placeholder="粘贴 GhostTV 设置中的配对码"
+          />
+          <div class="pair-actions">
+            <button id="btn-pair-clear" class="btn-mini" type="button">清除</button>
+            <button id="btn-pair-save" class="btn-mini" type="button">保存</button>
+          </div>
+        </div>
+      </section>
+
       <div id="status" class="status" role="status" aria-live="polite"></div>
+      <a id="fallback-link" class="fallback-link" rel="noopener noreferrer">
+        未自动拉起？点此手动唤起 ghosttv://
+      </a>
 
       <footer class="footer">
-        优先通过本机 <code>127.0.0.1:17892</code> 免弹窗直连 GhostTV；未运行时自动通过
-        <code>ghosttv://</code> 唤起并在就绪后补发登录态。
+        仅在完成 <code>127.0.0.1:17892</code> 双向身份校验后才会同步 Cookie；未运行时自动回退
+        <code>ghosttv://</code> 并在就绪确认后暂停原片与补发登录态。
       </footer>
     </main>
 
