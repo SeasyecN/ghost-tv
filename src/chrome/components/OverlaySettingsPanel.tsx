@@ -1,0 +1,143 @@
+import { updateSettings } from "../../shared/tauri";
+import type { AppStateSnapshot } from "../../shared/types";
+
+interface OverlaySettingsPanelProps {
+  state: AppStateSnapshot;
+  onStateChange: (snapshot: AppStateSnapshot) => void;
+}
+
+export function OverlaySettingsPanel({
+  state,
+  onStateChange,
+}: OverlaySettingsPanelProps) {
+  return (
+    <section className="panel">
+      <div className="panel-heading">悬浮与幽灵躲避</div>
+
+      <div className="slider-row">
+        <div className="slider-top">
+          <span>窗口透明度</span>
+          <span className="slider-val">{Math.round(state.opacity * 100)}%</span>
+        </div>
+        <input
+          type="range"
+          min={20}
+          max={100}
+          step={1}
+          value={Math.round(state.opacity * 100)}
+          onChange={(e) =>
+            void updateSettings({
+              opacity: Number(e.target.value) / 100,
+            }).then(onStateChange)
+          }
+        />
+      </div>
+
+      <div className="control-row">
+        <div className="control-label">
+          <span>光标靠近自动虚化躲避</span>
+          <span className="control-sub">穿透模式下鼠标移入画面自动变极淡</span>
+        </div>
+        <button
+          type="button"
+          aria-label="切换光标自动躲避"
+          className={`switch ${state.cursorDodge ? "on" : ""}`}
+          onClick={() =>
+            void updateSettings({
+              cursorDodge: !state.cursorDodge,
+            }).then(onStateChange)
+          }
+        />
+      </div>
+
+      <div className="slider-row">
+        <div className="slider-top">
+          <span>躲避时透明底限</span>
+          <span className="slider-val">
+            {Math.round(state.dodgeOpacity * 100)}%
+          </span>
+        </div>
+        <input
+          type="range"
+          min={4}
+          max={50}
+          step={1}
+          value={Math.round(state.dodgeOpacity * 100)}
+          onChange={(e) =>
+            void updateSettings({
+              dodgeOpacity: Number(e.target.value) / 100,
+            }).then(onStateChange)
+          }
+        />
+      </div>
+
+      <div className="control-row">
+        <div className="control-label">
+          <span>纯净小电视模式</span>
+          <span className="control-sub">自动隐藏侧边栏与评论区，保留原生弹幕</span>
+        </div>
+        <button
+          type="button"
+          aria-label="切换纯净模式"
+          className={`switch ${state.pureMode ? "on" : ""}`}
+          onClick={() =>
+            void updateSettings({ pureMode: !state.pureMode }).then(
+              onStateChange,
+            )
+          }
+        />
+      </div>
+
+      <div className="control-row">
+        <div className="control-label">
+          <span>贴边磁吸定位</span>
+          <span className="control-sub">拖到屏幕边缘与四角自动吸附</span>
+        </div>
+        <button
+          type="button"
+          aria-label="切换贴边磁吸"
+          className={`switch ${state.edgeSnap ? "on" : ""}`}
+          onClick={() =>
+            void updateSettings({ edgeSnap: !state.edgeSnap }).then(
+              onStateChange,
+            )
+          }
+        />
+      </div>
+
+      <div className="control-row">
+        <div className="control-label">
+          <span>点关闭时最小化到托盘</span>
+          <span className="control-sub">随时从右下角托盘唤回</span>
+        </div>
+        <button
+          type="button"
+          aria-label="切换托盘常驻"
+          className={`switch ${state.minimizeToTray ? "on" : ""}`}
+          onClick={() =>
+            void updateSettings({
+              minimizeToTray: !state.minimizeToTray,
+            }).then(onStateChange)
+          }
+        />
+      </div>
+
+      <div className="control-row">
+        <div className="control-label">
+          <span>老板键联动暂停/恢复</span>
+          <span className="control-sub">隐身时自动暂停视频，呼出时自动续播</span>
+        </div>
+        <button
+          type="button"
+          aria-label="切换老板键联动暂停与恢复"
+          className={`switch ${state.bossPauseMedia ? "on" : ""}`}
+          onClick={() =>
+            void updateSettings({
+              bossPauseMedia: !state.bossPauseMedia,
+            }).then(onStateChange)
+          }
+        />
+      </div>
+    </section>
+  );
+}
