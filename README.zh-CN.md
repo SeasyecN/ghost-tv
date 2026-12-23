@@ -1,0 +1,88 @@
+# GhostTV
+
+[English](./README.md) | **简体中文**
+
+> **面向游戏玩家的无边框、零注入、鼠标穿透悬浮小电视。**  
+> 边打游戏边刷 B站（保留原生弹幕）、YouTube、Twitch 或本地视频——免 Alt-Tab 切屏、不挡操作、零防作弊风险。
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-38bdf8.svg)](./LICENSE)
+[![Built with Tauri v2](https://img.shields.io/badge/Tauri-v2-a855f7.svg)](https://v2.tauri.app/)
+
+## 为什么做 GhostTV？
+
+浏览器自带的画中画（PiP）在打游戏时痛点拉满：**不能鼠标穿透、会遮挡小地图/技能栏、丢失 B站原生弹幕、快进或暂停还得 Alt-Tab 切出游戏**。
+
+**GhostTV** 基于 Tauri v2 + 系统原生 WebView2 打造（安装包仅约 10 MB），专为「边打游戏边刷视频」场景设计：
+
+- **100% 防作弊安全（严格零注入）**：仅使用标准操作系统置顶透明窗口 API（`WS_EX_LAYERED`、`WS_EX_TRANSPARENT`、`WS_EX_NOACTIVATE`），**不注入 DLL、不 Hook DirectX/Vulkan、不读取游戏进程内存**。配合游戏的「无边框窗口模式」即可安心悬浮使用。
+- **原生网页播放 & 完整 B站弹幕**：不是阉割版 `<iframe>`，直接运行系统 WebView2 并持久化登录态，完整保留高画质、登录记录与 B站原生弹幕。
+- **一键幽灵穿透锁定**：开启穿透模式后顶部控制栏自动折叠隐藏（0px），呈现 100% 纯粹视频画面，所有鼠标点击直接穿透至底层游戏且不抢占键盘焦点。
+- **光标靠近自动虚化躲避**：在穿透锁定状态下，鼠标移近小电视区域时画面会丝滑淡出至极低透明度，移开后自动恢复，绝不挡小地图或捡装备。
+- **模块化站点适配器**：内置 `Bilibili` / `YouTube` / `Twitch` / `Generic` 适配器（[src/adapters/](./src/adapters/)），进入观看页自动隐藏顶栏、侧边栏与评论区，切回首页或搜索页自动恢复正常浏览。
+- **游戏内免切屏全局热键 & 本地播放器**：全局热键控制播放、快进退、透明度、弹幕开关与老板键隐身；首页也支持直接拖入本地 `MP4 / WebM / MKV` 视频播放。
+
+## 默认全局热键
+
+| 功能 | 默认快捷键 |
+| --- | --- |
+| 切换鼠标穿透锁定 / 解锁 | `Alt + Shift + G` |
+| 老板键（一键隐身 / 呼出） | `Alt + Shift + H` |
+| 播放 / 暂停 | `Alt + Shift + P` |
+| 快退 / 快进 10 秒 | `Alt + Shift + Left` / `Right` |
+| 透明度增加 / 降低（±10%） | `Alt + Shift + Up` / `Down` |
+| 切换纯净小电视模式 | `Alt + Shift + T` |
+| 切换 B站弹幕开关 | `Alt + Shift + D` |
+| 静音 / 取消静音 | `Alt + Shift + M` |
+
+## 项目架构
+
+```text
+ghost-tv/
+├── src/
+│   ├── adapters/        # 模块化站点适配器（bilibili / youtube / twitch / generic）与注入桥
+│   ├── chrome/          # 40px 顶部控制条与设置/快捷键抽屉（仅本地 IPC）
+│   ├── player/          # 快捷启动首页与无边框本地视频播放器
+│   └── shared/          # Tauri IPC 类型封装与暗黑玻璃 HUD 主题
+├── src-tauri/
+│   ├── crates/ghost-core/  # 平台无关纯逻辑层（配置、双 Webview 布局、磁吸、躲避插值）
+│   └── src/
+│       ├── overlay/     # Win32 透明/穿透/无焦点与 30Hz 光标自动躲避引擎
+│       ├── hotkeys.rs   # 全局热键注册与分发
+│       └── lib.rs       # 单窗口非重叠双 Webview（chrome + stage）与托盘管理
+└── scripts/
+    └── build-stage-bridge.mjs  # 将 src/adapters/runtime.ts 编译为 src-tauri/generated/stage-bridge.js
+```
+
+### 权限与安全隔离
+GhostTV 在单个无边框系统窗口中维护两个**非重叠**子 Webview：
+- `chrome`：仅加载本地应用界面（`index.html`），拥有调用 GhostTV 控制命令的权限。
+- `stage`：加载外部视频站点（B站 / YouTube / Twitch）或本地首页（`player.html`）。**远端视频页面永远无法调用 Tauri 特权 IPC**，Rust 仅通过单向 `eval` 向注入桥发送播放控制指令。
+
+## 本地开发与构建
+
+### 环境要求
+- Node.js 22+ 与 `pnpm`
+- Rust 工具链（`rustup` / `cargo`）
+- **Windows 原生构建**：Visual Studio C++ Build Tools + WebView2 Runtime（Windows 10/11 通常已预装）
+- **Linux / WSL2 交叉编译 Windows**：`sudo apt install lld llvm clang nsis`、`rustup target add x86_64-pc-windows-msvc`、`cargo install --locked cargo-xwin`
+
+### 常用命令
+
+```bash
+pnpm install
+pnpm build:bridge     # 将站点适配器打包为 stage-bridge.js
+pnpm lint             # ESLint 检查
+pnpm typecheck        # TypeScript 类型检查
+pnpm test             # 运行前端适配器单元测试
+cargo test --manifest-path src-tauri/crates/ghost-core/Cargo.toml
+pnpm tauri dev        # 本地启动桌面开发模式（Windows）
+pnpm build:win        # 从 Linux / WSL2 交叉编译 Windows NSIS 安装包
+```
+
+## 参与贡献（新增站点适配器）
+
+为 GhostTV 适配一个新视频网站（如斗鱼、虎牙、抖音网页版、Kick、Jellyfin、Plex 等）只需新增 1 个独立 TypeScript 文件并补充 URL 匹配测试。详细步骤请查看 [CONTRIBUTING.md](./CONTRIBUTING.md)。
+
+## 开源协议
+
+[MIT License](./LICENSE) © GhostTV Contributors

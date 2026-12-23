@@ -1,5 +1,7 @@
 # GhostTV
 
+**English** | [简体中文](./README.zh-CN.md)
+
 > **Borderless, zero-injection, click-through floating mini-TV for gamers.**  
 > Watch Bilibili (with native danmaku), YouTube, Twitch, or local videos while gaming — without Alt-Tabbing or risking anti-cheat flags.
 
