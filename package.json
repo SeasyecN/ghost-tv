@@ -15,6 +15,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "bump": "node scripts/bump-version.mjs",
     "tauri": "tauri",
     "build:win": "tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc"
   },
