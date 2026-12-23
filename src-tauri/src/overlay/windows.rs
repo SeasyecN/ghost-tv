@@ -56,7 +56,8 @@ pub fn init_layered_window(handle: NativeWindowHandle, initial_alpha: u8) {
 
 /// Applies or removes click-through & no-activate extended window styles, and immediately
 /// re-applies `alpha` so toggling `WS_EX_LAYERED` can never blank the window.
-pub fn set_ghost_styles(handle: NativeWindowHandle, click_through: bool, alpha: u8) {
+/// Returns `true` when `SetLayeredWindowAttributes` succeeded.
+pub fn set_ghost_styles(handle: NativeWindowHandle, click_through: bool, alpha: u8) -> bool {
     let hwnd = handle.as_hwnd();
     let ghost_mask = (WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0) as isize;
     unsafe {
@@ -79,15 +80,23 @@ pub fn set_ghost_styles(handle: NativeWindowHandle, click_through: bool, alpha: 
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
             );
         }
-        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha.max(1), LWA_ALPHA);
+        SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha.max(1), LWA_ALPHA).is_ok()
     }
 }
 
 /// Updates DWM-composited window opacity (`1..=255`).
-pub fn set_window_alpha(handle: NativeWindowHandle, alpha: u8) {
+///
+/// Re-asserts `WS_EX_LAYERED` whenever Tao/Win32 window visibility updates strip it
+/// (e.g., interactive hide/show cycles) so opacity never silently stops working.
+pub fn set_window_alpha(handle: NativeWindowHandle, alpha: u8) -> bool {
     let hwnd = handle.as_hwnd();
     unsafe {
-        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha.max(1), LWA_ALPHA);
+        let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let layered_flag = WS_EX_LAYERED.0 as isize;
+        if (current & layered_flag) == 0 {
+            let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, current | layered_flag);
+        }
+        SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha.max(1), LWA_ALPHA).is_ok()
     }
 }
 

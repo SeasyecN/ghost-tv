@@ -65,17 +65,25 @@ pub fn set_memory_usage_low(webview: &Webview, low: bool) {
 
 /// Hides the webview controller (required by WebView2 before suspension), lowers its memory
 /// target level, and requests renderer suspension via `ICoreWebView2_3::TrySuspend`.
-pub fn suspend_webview(webview: &Webview) {
+/// Invokes `on_result(succeeded)` once `TrySuspend` completes (or immediately with `false`
+/// if the runtime does not support suspension).
+pub fn suspend_webview<F>(webview: &Webview, on_result: F)
+where
+    F: FnOnce(bool) + Send + 'static,
+{
     let _ = webview.hide();
     #[cfg(windows)]
     {
+        use std::sync::{Arc, Mutex};
         use webview2_com::Microsoft::Web::WebView2::Win32::{
             ICoreWebView2_19, ICoreWebView2_3, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
         };
         use webview2_com::TrySuspendCompletedHandler;
         use windows::core::Interface;
 
-        let _ = webview.with_webview(move |platform| {
+        let callback = Arc::new(Mutex::new(Some(on_result)));
+        let callback_for_closure = Arc::clone(&callback);
+        let dispatch_err = webview.with_webview(move |platform| {
             let controller = platform.controller();
             unsafe {
                 let _ = controller.SetIsVisible(false);
@@ -88,14 +96,37 @@ pub fn suspend_webview(webview: &Webview) {
                     }
                 }
                 if let Ok(wv3) = core.cast::<ICoreWebView2_3>() {
-                    let handler =
-                        TrySuspendCompletedHandler::create(Box::new(|_error, _ok| Ok(())));
-                    unsafe {
-                        let _ = wv3.TrySuspend(&handler);
+                    let cb_for_handler = Arc::clone(&callback_for_closure);
+                    let handler = TrySuspendCompletedHandler::create(Box::new(move |error, ok| {
+                        let succeeded = error.is_ok() && ok;
+                        if let Some(f) = cb_for_handler.lock().ok().and_then(|mut g| g.take()) {
+                            f(succeeded);
+                        }
+                        Ok(())
+                    }));
+                    let call_ok = unsafe { wv3.TrySuspend(&handler) }.is_ok();
+                    if !call_ok {
+                        if let Some(f) = callback_for_closure.lock().ok().and_then(|mut g| g.take())
+                        {
+                            f(false);
+                        }
                     }
+                    return;
                 }
             }
+            if let Some(f) = callback_for_closure.lock().ok().and_then(|mut g| g.take()) {
+                f(false);
+            }
         });
+        if dispatch_err.is_err() {
+            if let Some(f) = callback.lock().ok().and_then(|mut g| g.take()) {
+                f(false);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        on_result(false);
     }
 }
 
