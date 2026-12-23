@@ -11,8 +11,15 @@
   "permissions": [
     "activeTab",
     "contextMenus",
+    "cookies",
     "scripting",
     "storage"
+  ],
+  "host_permissions": [
+    "*://*.bilibili.com/*",
+    "*://*.youtube.com/*",
+    "*://*.twitch.tv/*",
+    "http://127.0.0.1:17892/*"
   ],
   "action": {
     "default_popup": "popup.html",

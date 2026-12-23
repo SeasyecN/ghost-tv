@@ -14,15 +14,17 @@
     ".video-player__container video",
   ];
 
-  // Cached synchronously so protocol navigation stays inside the user click gesture.
+  // Cached synchronously so fallback protocol navigation stays responsive.
   let savedPauseSource = true;
+  let savedSyncCookies = true;
 
   function syncStoredSettings() {
     if (!chrome?.storage?.local) return;
     try {
-      chrome.storage.local.get({ pauseSource: true }, (result) => {
+      chrome.storage.local.get({ pauseSource: true, syncCookies: true }, (result) => {
         if (chrome.runtime?.lastError) return;
         savedPauseSource = result.pauseSource !== false;
+        savedSyncCookies = result.syncCookies !== false;
       });
     } catch {
       // Ignore storage access errors in restricted frames
@@ -31,8 +33,12 @@
 
   if (chrome?.storage?.onChanged) {
     chrome.storage.onChanged.addListener((changes, areaName) => {
-      if (areaName === "local" && Object.prototype.hasOwnProperty.call(changes, "pauseSource")) {
+      if (areaName !== "local") return;
+      if (Object.prototype.hasOwnProperty.call(changes, "pauseSource")) {
         savedPauseSource = changes.pauseSource.newValue !== false;
+      }
+      if (Object.prototype.hasOwnProperty.call(changes, "syncCookies")) {
+        savedSyncCookies = changes.syncCookies.newValue !== false;
       }
     });
   }
@@ -92,7 +98,7 @@
     }
   }
 
-  function sendToGhostTV({ url, autoGhost = true, pauseSource = true } = {}) {
+  function prepareVideoPayload({ url, pauseSource = true } = {}) {
     const hasCustomUrl = typeof url === "string" && url.length > 0;
     const targetUrl = hasCustomUrl ? url : window.location.href;
     const video = hasCustomUrl ? null : findPrimaryVideo();
@@ -106,21 +112,69 @@
       }
     }
 
-    const ghostUrl = buildGhostUrl(targetUrl, seconds, autoGhost);
-    launchGhostProtocol(ghostUrl);
-    return { ok: true, ghostUrl, seconds };
+    return { ok: true, url: targetUrl, seconds };
+  }
+
+  function sendViaBackground({ url, autoGhost = true, pauseSource = true, syncCookies = savedSyncCookies } = {}) {
+    const prepared = prepareVideoPayload({ url, pauseSource });
+    const fallbackUrl = buildGhostUrl(prepared.url, prepared.seconds, autoGhost);
+
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage(
+          {
+            type: "GHOSTTV_HANDOFF",
+            url: prepared.url,
+            t: prepared.seconds,
+            autoGhost,
+            syncCookies,
+            allowTabFallback: false,
+          },
+          (response) => {
+            if (chrome.runtime?.lastError || !response || !response.ok) {
+              launchGhostProtocol(fallbackUrl);
+              resolve({ ok: true, mode: "deeplink", seconds: prepared.seconds });
+              return;
+            }
+            if (response.mode === "deeplink") {
+              launchGhostProtocol(response.ghostUrl || fallbackUrl);
+              resolve({ ok: true, mode: "deeplink", seconds: prepared.seconds });
+              return;
+            }
+            resolve({ ok: true, mode: "loopback", seconds: prepared.seconds });
+          }
+        );
+      } catch {
+        launchGhostProtocol(fallbackUrl);
+        resolve({ ok: true, mode: "deeplink", seconds: prepared.seconds });
+      }
+    });
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (!message || message.type !== "GHOSTTV_SEND") {
+    if (!message) {
       return false;
     }
-    const result = sendToGhostTV({
-      url: message.url,
-      autoGhost: message.autoGhost !== false,
-      pauseSource: message.pauseSource !== false,
-    });
-    sendResponse(result);
+    if (message.type === "GHOSTTV_PREPARE") {
+      const prepared = prepareVideoPayload({
+        url: message.url,
+        pauseSource: message.pauseSource !== false,
+      });
+      sendResponse(prepared);
+      return false;
+    }
+    if (message.type === "GHOSTTV_SEND") {
+      sendViaBackground({
+        url: message.url,
+        autoGhost: message.autoGhost !== false,
+        pauseSource: message.pauseSource !== false,
+        syncCookies:
+          typeof message.syncCookies === "boolean"
+            ? message.syncCookies
+            : savedSyncCookies,
+      }).then((result) => sendResponse(result));
+      return true;
+    }
     return false;
   });
 
@@ -267,22 +321,28 @@
       event.preventDefault();
       event.stopPropagation();
 
-      sendToGhostTV({
-        autoGhost: true,
-        pauseSource: savedPauseSource,
-      });
-
       if (feedbackTimer) {
         window.clearTimeout(feedbackTimer);
       }
       pillButton.classList.add("sent");
-      pillButton.textContent = "✓ 已发送";
-      feedbackTimer = window.setTimeout(() => {
-        if (pillButton) {
-          pillButton.classList.remove("sent");
-          pillButton.textContent = "👻 摸鱼";
-        }
-      }, 1600);
+      pillButton.textContent = "⏳ 连接中";
+
+      void sendViaBackground({
+        autoGhost: true,
+        pauseSource: savedPauseSource,
+        syncCookies: savedSyncCookies,
+      }).then((result) => {
+        if (!pillButton) return;
+        pillButton.classList.add("sent");
+        pillButton.textContent =
+          result && result.mode === "loopback" ? "✓ 已直连" : "✓ 启动中";
+        feedbackTimer = window.setTimeout(() => {
+          if (pillButton) {
+            pillButton.classList.remove("sent");
+            pillButton.textContent = "👻 摸鱼";
+          }
+        }, 1600);
+      });
     });
 
     shadow.appendChild(style);

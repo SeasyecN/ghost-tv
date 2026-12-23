@@ -221,10 +221,16 @@
         <span>发送后自动暂停浏览器原视频</span>
       </label>
 
+      <label class="option-row" for="toggle-sync-cookies">
+        <input id="toggle-sync-cookies" type="checkbox" checked />
+        <span>同步当前站点登录态（免重新登录/保原画）</span>
+      </label>
+
       <div id="status" class="status" role="status" aria-live="polite"></div>
 
       <footer class="footer">
-        通过 <code>ghosttv://</code> 协议唤起，需先安装或至少启动过一次 GhostTV v0.2.0+。
+        优先通过本机 <code>127.0.0.1:17892</code> 免弹窗直连 GhostTV；未运行时自动通过
+        <code>ghosttv://</code> 唤起并在就绪后补发登录态。
       </footer>
     </main>
 
