@@ -3,6 +3,9 @@ mod overlay;
 mod protocol;
 
 use crate::hotkeys::{HotkeyAction, HotkeyRegistry};
+#[cfg(windows)]
+use crate::overlay::webview_memory::WEBVIEW2_BROWSER_ARGS;
+use crate::overlay::webview_memory::{resume_webview, set_memory_usage_low, suspend_webview};
 use crate::overlay::{OverlayControl, OverlayEngine};
 use ghost_core::config::{step_opacity, GhostConfig, HotkeyMap, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH};
 use ghost_core::deeplink::{
@@ -72,6 +75,8 @@ struct RuntimeState {
     click_through: bool,
     drawer_open: bool,
     visible: bool,
+    chrome_suspended: bool,
+    stage_suspended: bool,
     pending_seek: Option<u32>,
     hotkey_warnings: Vec<String>,
 }
@@ -81,6 +86,7 @@ struct AppState {
     overlay: OverlayEngine,
     snapping: AtomicBool,
     geometry_seq: AtomicU64,
+    visibility_seq: AtomicU64,
 }
 
 impl AppState {
@@ -138,8 +144,12 @@ impl AppState {
 fn emit_state(app: &AppHandle) {
     if let Some(state) = app.try_state::<AppState>() {
         let snap = state.snapshot();
-        let _ = app.emit_to(CHROME_WEBVIEW_LABEL, STATE_EVENT, &snap);
-        let _ = app.emit_to(STAGE_WEBVIEW_LABEL, STATE_EVENT, &snap);
+        if snap.visible && !snap.click_through {
+            let _ = app.emit_to(CHROME_WEBVIEW_LABEL, STATE_EVENT, &snap);
+        }
+        if snap.visible {
+            let _ = app.emit_to(STAGE_WEBVIEW_LABEL, STATE_EVENT, &snap);
+        }
     }
 }
 
@@ -155,24 +165,64 @@ fn sync_dual_webview_layout(app: &AppHandle) {
     };
     let scale = window.scale_factor().unwrap_or(1.0);
     let logical_size = inner_size.to_logical::<f64>(scale);
+    let visible = state.runtime.lock().expect("runtime lock").visible;
     let layout = compute_dual_layout(logical_size.width, logical_size.height, state.layout_mode());
 
     if let Some(chrome) = app.get_webview(CHROME_WEBVIEW_LABEL) {
-        if layout.chrome.height <= 0.0 {
-            let _ = chrome.hide();
+        if layout.chrome.height <= 0.0 || !visible {
+            let should_suspend = {
+                let mut rt = state.runtime.lock().expect("runtime lock");
+                if !rt.chrome_suspended {
+                    rt.chrome_suspended = true;
+                    true
+                } else {
+                    false
+                }
+            };
+            if should_suspend {
+                suspend_webview(&chrome);
+            } else {
+                let _ = chrome.hide();
+            }
         } else {
             let _ = chrome.set_position(LogicalPosition::new(layout.chrome.x, layout.chrome.y));
             let _ = chrome.set_size(LogicalSize::new(layout.chrome.width, layout.chrome.height));
-            let _ = chrome.show();
+            let should_resume = {
+                let mut rt = state.runtime.lock().expect("runtime lock");
+                if rt.chrome_suspended {
+                    rt.chrome_suspended = false;
+                    true
+                } else {
+                    false
+                }
+            };
+            if should_resume {
+                resume_webview(&chrome, true, true);
+            } else {
+                let _ = chrome.show();
+            }
         }
     }
     if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
         if layout.stage.height <= 0.0 {
             let _ = stage.hide();
-        } else {
+        } else if visible {
             let _ = stage.set_position(LogicalPosition::new(layout.stage.x, layout.stage.y));
             let _ = stage.set_size(LogicalSize::new(layout.stage.width, layout.stage.height));
-            let _ = stage.show();
+            let should_resume = {
+                let mut rt = state.runtime.lock().expect("runtime lock");
+                if rt.stage_suspended {
+                    rt.stage_suspended = false;
+                    true
+                } else {
+                    false
+                }
+            };
+            if should_resume {
+                resume_webview(&stage, false, true);
+            } else {
+                let _ = stage.show();
+            }
         }
     }
 }
@@ -228,7 +278,68 @@ fn apply_click_through(app: &AppHandle, enabled: bool) {
     }
 }
 
-fn toggle_boss_visibility(app: &AppHandle) {
+fn show_main_window(app: &AppHandle, resume_boss_media: bool) {
+    let Some(window) = app.get_window(MAIN_WINDOW_LABEL) else {
+        return;
+    };
+    let Some(state) = app.try_state::<AppState>() else {
+        let _ = window.unminimize();
+        let _ = window.show();
+        return;
+    };
+
+    // Cancel any pending delayed stage suspend queued during hide.
+    state.visibility_seq.fetch_add(1, Ordering::Relaxed);
+
+    let (was_hidden, boss_pause_media, resume_stage, resume_chrome) = {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        let was_hidden = !rt.visible;
+        rt.visible = true;
+        let resume_stage = rt.stage_suspended;
+        if resume_stage {
+            rt.stage_suspended = false;
+        }
+        let resume_chrome = !rt.click_through && rt.chrome_suspended;
+        if resume_chrome {
+            rt.chrome_suspended = false;
+        }
+        (
+            was_hidden,
+            rt.config.boss_pause_media,
+            resume_stage,
+            resume_chrome,
+        )
+    };
+
+    if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
+        if resume_stage {
+            resume_webview(&stage, false, true);
+        } else {
+            let _ = stage.show();
+        }
+    }
+    if resume_chrome {
+        if let Some(chrome) = app.get_webview(CHROME_WEBVIEW_LABEL) {
+            resume_webview(&chrome, true, true);
+        }
+    }
+
+    let _ = window.unminimize();
+    let _ = window.show();
+
+    if resume_boss_media && was_hidden && boss_pause_media {
+        eval_stage(
+            app,
+            "window.__GHOST_TV__ && window.__GHOST_TV__.resumeFromBoss();",
+        );
+    }
+
+    state.overlay.update_control(&window, state.overlay_control());
+    sync_dual_webview_layout(app);
+    emit_state(app);
+}
+
+fn hide_main_window(app: &AppHandle) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
@@ -236,32 +347,83 @@ fn toggle_boss_visibility(app: &AppHandle) {
         return;
     };
 
-    let (next_visible, boss_pause_media) = {
+    let seq = state.visibility_seq.fetch_add(1, Ordering::Relaxed) + 1;
+    let (boss_pause_media, suspend_chrome) = {
         let mut rt = state.runtime.lock().expect("runtime lock");
-        rt.visible = !rt.visible;
-        (rt.visible, rt.config.boss_pause_media)
+        if !rt.visible {
+            return;
+        }
+        rt.visible = false;
+        let suspend_chrome = !rt.chrome_suspended;
+        if suspend_chrome {
+            rt.chrome_suspended = true;
+        }
+        (rt.config.boss_pause_media, suspend_chrome)
     };
 
-    if next_visible {
-        let _ = window.unminimize();
-        let _ = window.show();
-        if boss_pause_media {
-            eval_stage(
-                app,
-                "window.__GHOST_TV__ && window.__GHOST_TV__.resumeFromBoss();",
-            );
-        }
-    } else {
-        if boss_pause_media {
-            eval_stage(
-                app,
-                "window.__GHOST_TV__ && window.__GHOST_TV__.pauseForBoss();",
-            );
-        }
-        let _ = window.hide();
+    if boss_pause_media {
+        eval_stage(
+            app,
+            "window.__GHOST_TV__ && window.__GHOST_TV__.pauseForBoss();",
+        );
     }
+    if suspend_chrome {
+        if let Some(chrome) = app.get_webview(CHROME_WEBVIEW_LABEL) {
+            suspend_webview(&chrome);
+        }
+    }
+    let _ = window.hide();
     state.overlay.update_control(&window, state.overlay_control());
     emit_state(app);
+
+    if boss_pause_media {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            // Give pauseForBoss() time to run in JS before requesting WebView2 suspension.
+            std::thread::sleep(Duration::from_millis(150));
+            let Some(state) = handle.try_state::<AppState>() else {
+                return;
+            };
+            if state.visibility_seq.load(Ordering::Relaxed) != seq {
+                return;
+            }
+            let app_for_main = handle.clone();
+            let _ = handle.run_on_main_thread(move || {
+                let Some(state) = app_for_main.try_state::<AppState>() else {
+                    return;
+                };
+                if state.visibility_seq.load(Ordering::Relaxed) != seq {
+                    return;
+                }
+                let should_suspend = {
+                    let mut rt = state.runtime.lock().expect("runtime lock");
+                    if !rt.visible && rt.config.boss_pause_media && !rt.stage_suspended {
+                        rt.stage_suspended = true;
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if should_suspend {
+                    if let Some(stage) = app_for_main.get_webview(STAGE_WEBVIEW_LABEL) {
+                        suspend_webview(&stage);
+                    }
+                }
+            });
+        });
+    }
+}
+
+fn toggle_boss_visibility(app: &AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let is_visible = state.runtime.lock().expect("runtime lock").visible;
+    if is_visible {
+        hide_main_window(app);
+    } else {
+        show_main_window(app, true);
+    }
 }
 
 fn apply_deep_link(
@@ -275,10 +437,7 @@ fn apply_deep_link(
         return Err("Only HTTP and HTTPS video links are supported.".into());
     }
 
-    if let Some(window) = app.get_window(MAIN_WINDOW_LABEL) {
-        let _ = window.unminimize();
-        let _ = window.show();
-    }
+    show_main_window(app, false);
 
     if let Some(message) = toast {
         show_stage_toast(app, message);
@@ -349,26 +508,7 @@ fn handle_single_instance(app: &AppHandle, args: Vec<String>) {
             let _ = apply_deep_link(&handle, req, None);
             return;
         }
-        if let Some(window) = handle.get_window(MAIN_WINDOW_LABEL) {
-            let _ = window.unminimize();
-            let _ = window.show();
-            if let Some(state) = handle.try_state::<AppState>() {
-                let (was_hidden, boss_pause_media) = {
-                    let mut rt = state.runtime.lock().expect("runtime lock");
-                    let was_hidden = !rt.visible;
-                    rt.visible = true;
-                    (was_hidden, rt.config.boss_pause_media)
-                };
-                if was_hidden && boss_pause_media {
-                    eval_stage(
-                        &handle,
-                        "window.__GHOST_TV__ && window.__GHOST_TV__.resumeFromBoss();",
-                    );
-                }
-                state.overlay.update_control(&window, state.overlay_control());
-                emit_state(&handle);
-            }
-        }
+        show_main_window(&handle, true);
     });
 }
 
@@ -547,22 +687,17 @@ fn reset_window_position(app: &AppHandle) {
     };
     let _ = window.set_size(LogicalSize::new(560.0, 355.0));
     let _ = window.set_position(LogicalPosition::new(80.0, 80.0));
-    let _ = window.unminimize();
-    let _ = window.show();
     if let Some(state) = app.try_state::<AppState>() {
         {
             let mut rt = state.runtime.lock().expect("runtime lock");
-            rt.visible = true;
             rt.config.geometry.x = Some(80);
             rt.config.geometry.y = Some(80);
             rt.config.geometry.width = 560.0;
             rt.config.geometry.height = 355.0;
         }
         state.save_config();
-        state.overlay.update_control(&window, state.overlay_control());
     }
-    sync_dual_webview_layout(app);
-    emit_state(app);
+    show_main_window(app, true);
 }
 
 #[tauri::command]
@@ -708,14 +843,7 @@ fn stage_media_action(app: AppHandle, action: String) -> Result<(), String> {
 
 #[tauri::command]
 fn hide_window(app: AppHandle) {
-    if let Some(window) = app.get_window(MAIN_WINDOW_LABEL) {
-        let _ = window.hide();
-        if let Some(state) = app.try_state::<AppState>() {
-            state.runtime.lock().expect("runtime lock").visible = false;
-            state.overlay.update_control(&window, state.overlay_control());
-            emit_state(&app);
-        }
-    }
+    hide_main_window(&app);
 }
 
 #[tauri::command]
@@ -760,27 +888,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                 ..
             } = event
             {
-                let app = tray.app_handle();
-                if let Some(window) = app.get_window(MAIN_WINDOW_LABEL) {
-                    let _ = window.unminimize();
-                    let _ = window.show();
-                    if let Some(state) = app.try_state::<AppState>() {
-                        let (was_hidden, boss_pause_media) = {
-                            let mut rt = state.runtime.lock().expect("runtime lock");
-                            let was_hidden = !rt.visible;
-                            rt.visible = true;
-                            (was_hidden, rt.config.boss_pause_media)
-                        };
-                        if was_hidden && boss_pause_media {
-                            eval_stage(
-                                app,
-                                "window.__GHOST_TV__ && window.__GHOST_TV__.resumeFromBoss();",
-                            );
-                        }
-                        state.overlay.update_control(&window, state.overlay_control());
-                        emit_state(app);
-                    }
-                }
+                show_main_window(tray.app_handle(), true);
             }
         });
 
@@ -874,22 +982,31 @@ pub fn run() {
                 LayoutMode::Interactive,
             );
 
-            // Top sleek control bar webview (local app assets only)
+            // Top sleek control bar webview (local app assets only).
+            // Shares the exact same data_directory and browser args as `stage` so WebView2
+            // reuses one Browser/GPU/Network process tree instead of spawning a duplicate kernel.
             let chrome_builder = WebviewBuilder::new(
                 CHROME_WEBVIEW_LABEL,
                 WebviewUrl::App("index.html".into()),
-            );
-            window.add_child(
+            )
+            .data_directory(profile_dir.clone());
+            #[cfg(windows)]
+            let chrome_builder = chrome_builder.additional_browser_args(WEBVIEW2_BROWSER_ARGS);
+            let chrome_webview = window.add_child(
                 chrome_builder,
                 LogicalPosition::new(initial_layout.chrome.x, initial_layout.chrome.y),
                 LogicalSize::new(initial_layout.chrome.width, initial_layout.chrome.height),
             )?;
+            set_memory_usage_low(&chrome_webview, true);
 
             // Stage webview (local launcher/player + external video sites with isolated IPC)
             let app_for_new_win = app.handle().clone();
             let app_for_page_load = app.handle().clone();
             let stage_builder = WebviewBuilder::new(STAGE_WEBVIEW_LABEL, stage_webview_url)
-                .data_directory(profile_dir)
+                .data_directory(profile_dir);
+            #[cfg(windows)]
+            let stage_builder = stage_builder.additional_browser_args(WEBVIEW2_BROWSER_ARGS);
+            let stage_builder = stage_builder
                 .initialization_script(STAGE_BRIDGE_JS)
                 .on_new_window(move |url, _features| {
                     let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
@@ -977,12 +1094,15 @@ pub fn run() {
                     click_through: false,
                     drawer_open: false,
                     visible: true,
+                    chrome_suspended: false,
+                    stage_suspended: false,
                     pending_seek: initial_pending_seek,
                     hotkey_warnings,
                 }),
                 overlay,
                 snapping: AtomicBool::new(false),
                 geometry_seq: AtomicU64::new(0),
+                visibility_seq: AtomicU64::new(0),
             });
 
             setup_tray(app)?;

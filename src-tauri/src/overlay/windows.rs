@@ -44,7 +44,7 @@ pub fn init_layered_window(handle: NativeWindowHandle, initial_alpha: u8) {
         let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), initial_alpha.max(1), LWA_ALPHA);
         let _ = SetWindowPos(
             hwnd,
-            HWND_TOPMOST,
+            Some(HWND_TOPMOST),
             0,
             0,
             0,
@@ -71,7 +71,7 @@ pub fn set_ghost_styles(handle: NativeWindowHandle, click_through: bool, alpha: 
             let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
             let _ = SetWindowPos(
                 hwnd,
-                HWND_TOPMOST,
+                Some(HWND_TOPMOST),
                 0,
                 0,
                 0,

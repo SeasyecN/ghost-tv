@@ -4,7 +4,7 @@ resolver = "2"
 
 [package]
 name = "ghost-tv"
-version = "0.2.0"
+version = "0.2.1"
 description = "Borderless, zero-injection, click-through floating mini-TV overlay for gamers."
 authors = ["GhostTV Contributors"]
 license-file = "../LICENSE"
@@ -30,7 +30,8 @@ url = "2"
 tauri-plugin-single-instance = "2"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.58", features = [
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_Security",
   "Win32_System_Registry",

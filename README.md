@@ -80,10 +80,11 @@ ghost-tv/
     └── build-stage-bridge.mjs  # Compiles src/adapters/runtime.ts -> src-tauri/generated/stage-bridge.js
 ```
 
-### Security Isolation
+### Security Isolation & Memory Efficiency
 GhostTV hosts two non-overlapping child Webviews inside one frameless OS window:
 - `chrome`: Local app assets only (`index.html`), allowed to invoke GhostTV Tauri commands.
 - `stage`: Loads video sites (`bilibili.com`, `youtube.com`, `twitch.tv`) or local `player.html`. Remote video origins **never** receive Tauri IPC privileges; GhostTV controls them strictly one-way via the injected bridge script.
+- On Windows, both Webviews share a **single WebView2 environment** (one Browser/GPU/Network process tree with conservative cache/V8 limits while keeping separate renderer processes for security isolation). The 40px `chrome` bar runs at low memory target level, and hidden renderers are suspended (`TrySuspend`) during click-through lock and boss-key hide, then resumed (`Resume`) automatically on unlock/show.
 
 ## Development
 

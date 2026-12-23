@@ -80,10 +80,11 @@ ghost-tv/
     └── build-stage-bridge.mjs  # 将 src/adapters/runtime.ts 编译为 src-tauri/generated/stage-bridge.js
 ```
 
-### 权限与安全隔离
+### 权限隔离与低内存优化
 GhostTV 在单个无边框系统窗口中维护两个**非重叠**子 Webview：
 - `chrome`：仅加载本地应用界面（`index.html`），拥有调用 GhostTV 控制命令的权限。
 - `stage`：加载外部视频站点（B站 / YouTube / Twitch）或本地首页（`player.html`）。**远端视频页面永远无法调用 Tauri 特权 IPC**，Rust 仅通过单向 `eval` 向注入桥发送播放控制指令。
+- 在 Windows 上，两个 Webview 共用**同一套 WebView2 环境**（复用同一组 Browser/GPU/Network 进程并配置轻量化缓存与 V8 堆上限，同时保留独立的渲染进程以维持安全隔离）；40px `chrome` 顶栏默认启用低内存目标级别，穿透锁定隐藏顶栏或老板键/托盘隐藏窗口时自动挂起闲置渲染进程（`TrySuspend`），解锁或唤回时立即恢复（`Resume`）。
 
 ## 本地开发与构建
 

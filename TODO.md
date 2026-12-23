@@ -23,6 +23,14 @@
 - [x] Release workflow packaging (`GhostTV_<tag>_browser-extension.zip` + `SHA256SUMS.txt`) and updated README download & one-click docs
 - [ ] Run live Windows verification of `ghosttv://` deep-link, browser companion extension, and `Alt + Shift + V` clipboard play
 
+## v0.2.1 — WebView2 Memory Optimization
+- [x] Unify `chrome` and `stage` onto a single WebView2 environment (`app_data_dir/webview-profile` + identical lightweight `additional_browser_args` preserving cookies and renderer process isolation)
+- [x] Set `COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW` on the 40px `chrome` control bar via Tauri `with_webview` + `webview2-com`
+- [x] Suspend hidden `chrome` renderer (`TrySuspend()`) during Ghost Click-Through lock and restore (`Resume()`) before unlock
+- [x] Suspend idle renderers on Boss Key / tray hide (deferring `stage` suspend until after `pauseForBoss()` when auto-pause is enabled) and resume immediately on show
+- [x] Upgrade `windows` crate to `0.62` to match `webview2-com` / `wry` without duplicate crate versions
+- [ ] Re-measure live Windows WebView2 process tree & memory footprint on `v0.2.1` build
+
 ## v0.2+ Backlog
 - [ ] More community site adapters (`douyu`, `huya`, `kick`, `jellyfin`, `plex`)
 - [ ] Active-game detection (auto-lock Ghost Mode when configured game process has focus)

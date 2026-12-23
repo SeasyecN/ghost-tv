@@ -39,7 +39,7 @@ mod windows_impl {
             RegCreateKeyExW(
                 HKEY_CURRENT_USER,
                 PCWSTR::from_raw(subkey_wide.as_ptr()),
-                0,
+                None,
                 PCWSTR::null(),
                 REG_OPTION_NON_VOLATILE,
                 KEY_WRITE,
@@ -63,7 +63,7 @@ mod windows_impl {
                 let _ = RegSetValueExW(
                     hkey,
                     name_ptr,
-                    0,
+                    None,
                     REG_SZ,
                     Some(data_bytes.as_slice()),
                 );
