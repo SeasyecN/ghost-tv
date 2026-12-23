@@ -10,7 +10,7 @@ pub const MIN_WINDOW_WIDTH: f64 = 320.0;
 pub const MIN_WINDOW_HEIGHT: f64 = 200.0;
 
 fn default_play_clipboard() -> String {
-    "Alt+Shift+V".into()
+    "Ctrl+Alt+Shift+V".into()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -33,18 +33,35 @@ pub struct HotkeyMap {
 impl Default for HotkeyMap {
     fn default() -> Self {
         Self {
-            toggle_click_through: "Alt+Shift+G".into(),
-            boss_key: "Alt+Shift+H".into(),
-            play_pause: "Alt+Shift+P".into(),
-            seek_backward: "Alt+Shift+Left".into(),
-            seek_forward: "Alt+Shift+Right".into(),
-            opacity_up: "Alt+Shift+Up".into(),
-            opacity_down: "Alt+Shift+Down".into(),
-            toggle_pure_mode: "Alt+Shift+T".into(),
-            toggle_danmaku: "Alt+Shift+D".into(),
-            toggle_mute: "Alt+Shift+M".into(),
+            toggle_click_through: "Ctrl+Alt+Shift+G".into(),
+            boss_key: "Ctrl+Alt+Shift+H".into(),
+            play_pause: "Ctrl+Alt+Shift+P".into(),
+            seek_backward: "Ctrl+Alt+Shift+Left".into(),
+            seek_forward: "Ctrl+Alt+Shift+Right".into(),
+            opacity_up: "Ctrl+Alt+Shift+Up".into(),
+            opacity_down: "Ctrl+Alt+Shift+Down".into(),
+            toggle_pure_mode: "Ctrl+Alt+Shift+T".into(),
+            toggle_danmaku: "Ctrl+Alt+Shift+D".into(),
+            toggle_mute: "Ctrl+Alt+Shift+M".into(),
             play_clipboard: default_play_clipboard(),
         }
+    }
+}
+
+impl HotkeyMap {
+    pub fn sanitized(mut self) -> Self {
+        self.toggle_click_through = self.toggle_click_through.trim().into();
+        self.boss_key = self.boss_key.trim().into();
+        self.play_pause = self.play_pause.trim().into();
+        self.seek_backward = self.seek_backward.trim().into();
+        self.seek_forward = self.seek_forward.trim().into();
+        self.opacity_up = self.opacity_up.trim().into();
+        self.opacity_down = self.opacity_down.trim().into();
+        self.toggle_pure_mode = self.toggle_pure_mode.trim().into();
+        self.toggle_danmaku = self.toggle_danmaku.trim().into();
+        self.toggle_mute = self.toggle_mute.trim().into();
+        self.play_clipboard = self.play_clipboard.trim().into();
+        self
     }
 }
 
@@ -116,6 +133,7 @@ impl GhostConfig {
         self.snap_threshold_px = self.snap_threshold_px.clamp(0, 64);
         self.geometry.width = self.geometry.width.max(MIN_WINDOW_WIDTH);
         self.geometry.height = self.geometry.height.max(MIN_WINDOW_HEIGHT);
+        self.hotkeys = self.hotkeys.sanitized();
         if self.last_url.trim().is_empty() {
             self.last_url = "ghosttv://home".into();
         }
@@ -234,6 +252,7 @@ mod tests {
         let decoded: GhostConfig = serde_json::from_str(v0_1_json).expect("deserialize v0.1 json");
         assert_eq!(decoded.opacity, 0.85);
         assert!(decoded.boss_pause_media);
-        assert_eq!(decoded.hotkeys.play_clipboard, "Alt+Shift+V");
+        assert_eq!(decoded.hotkeys.toggle_click_through, "Alt+Shift+G");
+        assert_eq!(decoded.hotkeys.play_clipboard, "Ctrl+Alt+Shift+V");
     }
 }

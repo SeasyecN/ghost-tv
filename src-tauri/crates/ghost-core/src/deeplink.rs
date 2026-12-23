@@ -1,6 +1,8 @@
 //! Pure-Rust deep-link URI parser (`ghosttv://play?...` / `ghosttv://open?...`)
 //! and clipboard video link resolver (HTTP/HTTPS URLs, share text, Bilibili BV/av tokens).
 
+use crate::session::sanitize_request_id;
+
 pub const MAX_START_SECONDS: u32 = 86_400;
 
 const UNSAFE_SCHEME_PREFIXES: &[&str] = &[
@@ -26,6 +28,7 @@ pub struct DeepLinkRequest {
     pub url: String,
     pub start_seconds: Option<u32>,
     pub auto_ghost: bool,
+    pub request_id: Option<String>,
 }
 
 /// Parses a `ghosttv://play?url=...&t=...&ghost=...` or `ghosttv://open?...` deep link.
@@ -46,6 +49,7 @@ pub fn parse_deep_link(raw: &str) -> Option<DeepLinkRequest> {
     let mut target_url: Option<String> = None;
     let mut start_seconds: Option<u32> = None;
     let mut auto_ghost = false;
+    let mut request_id: Option<String> = None;
 
     for pair in query.split('&') {
         if pair.is_empty() {
@@ -66,6 +70,8 @@ pub fn parse_deep_link(raw: &str) -> Option<DeepLinkRequest> {
         } else if key.eq_ignore_ascii_case("ghost") {
             let trimmed_val = val.trim();
             auto_ghost = trimmed_val == "1" || trimmed_val.eq_ignore_ascii_case("true");
+        } else if key.eq_ignore_ascii_case("rid") || key.eq_ignore_ascii_case("requestId") {
+            request_id = sanitize_request_id(Some(&val));
         }
     }
 
@@ -74,6 +80,7 @@ pub fn parse_deep_link(raw: &str) -> Option<DeepLinkRequest> {
         url,
         start_seconds,
         auto_ghost,
+        request_id,
     })
 }
 
@@ -423,11 +430,12 @@ mod tests {
                 url: "https://www.bilibili.com/video/BV1xx411c7mD".into(),
                 start_seconds: Some(125),
                 auto_ghost: true,
+                request_id: None,
             }
         );
 
         let yt = parse_deep_link(
-            "ghosttv://open?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ%26list%3DPL123&t=42&ghost=TRUE",
+            "ghosttv://open?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ%26list%3DPL123&t=42&ghost=TRUE&rid=req-abc_123",
         )
         .expect("valid youtube open alias");
         assert_eq!(
@@ -436,6 +444,7 @@ mod tests {
                 url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL123".into(),
                 start_seconds: Some(42),
                 auto_ghost: true,
+                request_id: Some("req-abc_123".into()),
             }
         );
     }

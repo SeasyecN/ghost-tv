@@ -39,6 +39,10 @@ impl DodgeAnimator {
         self.last_sent_byte = Some(byte);
         byte
     }
+
+    pub fn invalidate_cache(&mut self) {
+        self.last_sent_byte = None;
+    }
 }
 
 pub fn point_in_padded_rect(
