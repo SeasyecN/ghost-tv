@@ -1,9 +1,14 @@
+import {
+  createCompactQualityController,
+  syncMemorySaverImages,
+} from "./memorySaver";
 import { isAuthHost, isWatchPage, matchAdapter } from "./registry";
 import type { SiteAdapter } from "./types";
 
 interface GhostTvBridge {
   readonly version: string;
   setPureMode: (enabled: boolean, silent?: boolean) => boolean;
+  setMemorySaver: (enabled: boolean, silent?: boolean) => boolean;
   togglePureMode: () => boolean;
   playPause: () => boolean;
   seek: (deltaSeconds: number) => number | null;
@@ -18,6 +23,7 @@ interface GhostTvBridge {
     adapterId: string;
     isWatchPage: boolean;
     pureMode: boolean;
+    memorySaver: boolean;
     paused: boolean | null;
     muted: boolean | null;
     volume: number | null;
@@ -28,6 +34,7 @@ declare global {
   interface Window {
     __GHOST_TV__?: GhostTvBridge;
     __GHOST_TV_PURE_PREF__?: boolean;
+    __GHOST_TV_MEMORY_SAVER__?: boolean;
     __GHOST_TV_PENDING_SEEK__?: number | null;
     __GHOST_TV_BOSS_PAUSED__?: boolean;
   }
@@ -63,6 +70,11 @@ function initGhostTvBridge(): void {
     typeof window.__GHOST_TV_PURE_PREF__ === "boolean"
       ? window.__GHOST_TV_PURE_PREF__
       : true;
+  let memorySaverEnabled =
+    typeof window.__GHOST_TV_MEMORY_SAVER__ === "boolean"
+      ? window.__GHOST_TV_MEMORY_SAVER__
+      : false;
+  const compactQuality = createCompactQualityController();
   let lastUrl = window.location.href;
   let toastTimer: number | null = null;
   let seekRetryTimer: number | null = null;
@@ -190,6 +202,30 @@ function initGhostTvBridge(): void {
     document.documentElement?.setAttribute("data-ghosttv-pure", adapter.id);
   }
 
+  function syncMemorySaver(): void {
+    try {
+      const adapter = getActiveAdapter();
+      const watch = isWatchPage(window.location.href, adapter);
+      syncMemorySaverImages({
+        enabled: memorySaverEnabled,
+        pureMode: pureModeEnabled,
+        isWatch: watch,
+        selectors: adapter.memorySaverImageSelectors,
+      });
+      compactQuality.maybeApply({
+        url: window.location.href,
+        enabled: memorySaverEnabled,
+        pureMode: pureModeEnabled,
+        isWatch: watch,
+        innerWidth: window.innerWidth,
+        adapter,
+        findVideo: findPrimaryVideo,
+      });
+    } catch {
+      // Never let memory-saver helpers throw into page scripts
+    }
+  }
+
   function findPrimaryVideo(): HTMLVideoElement | null {
     const adapter = getActiveAdapter();
     for (const selector of adapter.videoSelectors) {
@@ -268,6 +304,17 @@ function initGhostTvBridge(): void {
       if (current !== lastUrl) {
         lastUrl = current;
         syncPureModeStyle();
+        syncMemorySaver();
+      }
+    };
+    const onPeriodicCheck = () => {
+      onUrlMaybeChanged();
+      if (
+        memorySaverEnabled &&
+        pureModeEnabled &&
+        isWatchPage(lastUrl, getActiveAdapter())
+      ) {
+        syncMemorySaver();
       }
     };
 
@@ -286,7 +333,7 @@ function initGhostTvBridge(): void {
     window.addEventListener("popstate", onUrlMaybeChanged);
     window.addEventListener("hashchange", onUrlMaybeChanged);
     window.addEventListener("yt-navigate-finish", onUrlMaybeChanged);
-    window.setInterval(onUrlMaybeChanged, 800);
+    window.setInterval(onPeriodicCheck, 800);
   }
 
   const bridge: GhostTvBridge = {
@@ -295,10 +342,20 @@ function initGhostTvBridge(): void {
       pureModeEnabled = enabled;
       window.__GHOST_TV_PURE_PREF__ = enabled;
       syncPureModeStyle();
+      syncMemorySaver();
       if (!silent) {
         showToast(enabled ? "Pure TV Mode: ON" : "Browse Mode: ON");
       }
       return pureModeEnabled;
+    },
+    setMemorySaver(enabled: boolean, silent = false) {
+      memorySaverEnabled = Boolean(enabled);
+      window.__GHOST_TV_MEMORY_SAVER__ = memorySaverEnabled;
+      syncMemorySaver();
+      if (!silent) {
+        showToast(memorySaverEnabled ? "Memory Saver: ON" : "Memory Saver: OFF");
+      }
+      return memorySaverEnabled;
     },
     togglePureMode() {
       return this.setPureMode(!pureModeEnabled);
@@ -437,6 +494,7 @@ function initGhostTvBridge(): void {
         adapterId: adapter.id,
         isWatchPage: isWatchPage(window.location.href, adapter),
         pureMode: pureModeEnabled,
+        memorySaver: memorySaverEnabled,
         paused: video ? video.paused : null,
         muted: video ? video.muted : null,
         volume: video ? video.volume : null,
@@ -448,6 +506,7 @@ function initGhostTvBridge(): void {
 
   const bootstrap = () => {
     syncPureModeStyle();
+    syncMemorySaver();
     installSameTabLinkInterceptor();
     installSpaWatcher();
     if (

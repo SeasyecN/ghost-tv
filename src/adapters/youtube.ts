@@ -1,5 +1,48 @@
 import type { SiteAdapter } from "./types";
 
+const YOUTUBE_HIGH_QUALITY_LEVELS = new Set([
+  "hd1080",
+  "hd1440",
+  "hd2160",
+  "hd2880",
+  "hd4320",
+  "highres",
+]);
+
+interface YouTubePlayerElement extends HTMLElement {
+  getPlaybackQuality?: () => string;
+  getAvailableQualityLevels?: () => string[];
+  setPlaybackQualityRange?: (min: string, max: string) => void;
+}
+
+function preferYouTubeCompactQuality(_video: HTMLVideoElement): boolean {
+  try {
+    const player = document.getElementById(
+      "movie_player",
+    ) as YouTubePlayerElement | null;
+    if (
+      !player ||
+      typeof player.getPlaybackQuality !== "function" ||
+      typeof player.getAvailableQualityLevels !== "function" ||
+      typeof player.setPlaybackQualityRange !== "function"
+    ) {
+      return false;
+    }
+    const current = player.getPlaybackQuality();
+    if (!YOUTUBE_HIGH_QUALITY_LEVELS.has(current)) {
+      return false;
+    }
+    const available = player.getAvailableQualityLevels();
+    if (!Array.isArray(available) || !available.includes("hd720")) {
+      return false;
+    }
+    player.setPlaybackQualityRange("hd720", "hd720");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const youtubeAdapter: SiteAdapter = {
   id: "youtube",
   name: "YouTube",
@@ -24,6 +67,19 @@ export const youtubeAdapter: SiteAdapter = {
     "ytd-player video",
     "video",
   ],
+  memorySaverImageSelectors: [
+    "#masthead-container img",
+    "#secondary img",
+    "#below img",
+    "#related img",
+    "#comments img",
+    "ytd-mini-guide-renderer img",
+    "tp-yt-app-drawer img",
+    "ytd-merch-shelf-renderer img",
+    "ytd-engagement-panel-section-list-renderer img",
+    "#chat-container img",
+  ],
+  preferCompactQuality: preferYouTubeCompactQuality,
   pureModeCss: `
     html, body {
       overflow: hidden !important;

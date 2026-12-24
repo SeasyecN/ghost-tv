@@ -13,6 +13,8 @@ export interface SiteAdapter {
   readonly pureModeCss: string;
   readonly videoSelectors: readonly string[];
   readonly danmakuToggleSelectors?: readonly string[];
+  readonly memorySaverImageSelectors?: readonly string[];
+  readonly preferCompactQuality?: (video: HTMLVideoElement) => boolean;
 }
 
 export interface ResolvedNavigation {

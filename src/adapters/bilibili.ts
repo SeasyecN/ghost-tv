@@ -1,5 +1,51 @@
 import type { SiteAdapter } from "./types";
 
+const BILIBILI_HIGH_QUALITY_RES_RE = /(\d{3,4})\s*p(?![a-z])/i;
+const BILIBILI_HIGH_QUALITY_TAG_RE =
+  /(?:^|[^a-z0-9])[248]\s*k(?![a-z])|(?:^|[^a-z])hdr(?![a-z])|杜比|真彩/i;
+const BILIBILI_720P_OPTION_RE = /(?:^|\D)720\s*p(?![a-z])/i;
+
+function isBilibiliAbove720p(label: string): boolean {
+  const normalized = label.trim();
+  if (!normalized) {
+    return false;
+  }
+  const resMatch = normalized.match(BILIBILI_HIGH_QUALITY_RES_RE);
+  if (resMatch && Number(resMatch[1]) >= 1080) {
+    return true;
+  }
+  return BILIBILI_HIGH_QUALITY_TAG_RE.test(normalized);
+}
+
+function preferBilibiliCompactQuality(_video: HTMLVideoElement): boolean {
+  try {
+    const activeEl = document.querySelector(".bpx-player-ctrl-quality-result");
+    const activeLabel = activeEl?.textContent ?? "";
+    if (!isBilibiliAbove720p(activeLabel)) {
+      return false;
+    }
+
+    const menuItems = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".bpx-player-ctrl-quality-menu-item",
+      ),
+    );
+    const target = menuItems.find((item) => {
+      if (item.classList?.contains?.("bpx-state-active")) {
+        return false;
+      }
+      return BILIBILI_720P_OPTION_RE.test((item.textContent ?? "").trim());
+    });
+    if (!target || typeof target.click !== "function") {
+      return false;
+    }
+    target.click();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const bilibiliAdapter: SiteAdapter = {
   id: "bilibili",
   name: "Bilibili",
@@ -37,6 +83,32 @@ export const bilibiliAdapter: SiteAdapter = {
     ".bui-danmaku-switch-input",
     ".danmaku-switch-btn",
   ],
+  memorySaverImageSelectors: [
+    "#biliMainHeader img",
+    ".bili-header img",
+    ".fixed-header img",
+    ".right-container img",
+    ".left-container-under-player img",
+    "#commentapp img",
+    "#comment img",
+    ".video-info-container img",
+    ".video-toolbar-container img",
+    ".video-desc-container img",
+    ".video-tag-container img",
+    ".ad-report img",
+    ".pop-live-small-mode img",
+    ".bpx-player-sending-area img",
+    ".bili-mini-mask img",
+    ".fixed-sidenav-storage img",
+    "#link-navbar-vm img",
+    ".aside-area img",
+    ".gift-control-panel img",
+    ".head-info-section img",
+    "img.room-bg-img",
+    ".room-bg-img img",
+    "#sections-vm img",
+  ],
+  preferCompactQuality: preferBilibiliCompactQuality,
   pureModeCss: `
     html, body {
       overflow: hidden !important;

@@ -12,6 +12,14 @@ export const twitchAdapter: SiteAdapter = {
     /^\/(directory|downloads|settings|search|inventory|drops|subscriptions|wallet|turbo|p|jobs|login|signup)(\/|$)/i,
   ],
   videoSelectors: [".video-player__container video", "video"],
+  memorySaverImageSelectors: [
+    ".top-nav img",
+    ".side-nav img",
+    ".right-column img",
+    ".channel-info-content img",
+    '[data-a-target="right-column-chat-bar"] img',
+    '[data-test-selector="top-nav-container"] img',
+  ],
   pureModeCss: `
     html, body {
       overflow: hidden !important;
