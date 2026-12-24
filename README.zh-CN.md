@@ -88,7 +88,7 @@ ghost-tv/
 GhostTV 在单个无边框系统窗口中维护两个**非重叠**子 Webview：
 - `chrome`：仅加载本地应用界面（`index.html`），拥有调用 GhostTV 控制命令的权限。
 - `stage`：加载外部视频站点（B站 / YouTube / Twitch）或本地首页（`player.html`）。**远端视频页面永远无法调用 Tauri 特权 IPC**，Rust 仅通过单向 `eval` 向注入桥发送播放控制指令。
-- 在 Windows 上，两个 Webview 共用**同一套 WebView2 环境**（复用同一组 Browser/GPU/Network 进程并配置轻量化缓存与 V8 堆上限，同时保留独立的渲染进程以维持安全隔离）；40px `chrome` 顶栏默认启用低内存目标级别，穿透锁定隐藏顶栏或老板键/托盘隐藏窗口时自动挂起闲置渲染进程（`TrySuspend`），解锁或唤回时立即恢复（`Resume`）。
+- 在 Windows 上，两个 Webview 共用**同一套 WebView2 环境**（复用同一组 Browser/GPU/Network 进程，收紧至 24 MB 磁盘/媒体缓存、V8 `optimize-for-size` 与 160 MB 堆上限，并禁用 BackForwardCache / Prerender2 / 遥测特性，同时保留独立的渲染进程以维持安全隔离）；40px `chrome` 顶栏默认启用低内存目标级别，穿透锁定隐藏顶栏或老板键/托盘隐藏窗口时自动挂起闲置渲染进程（`TrySuspend`），解锁或唤回时立即恢复（`Resume`）。此外默认开启可选的**游戏省内存模式**（`memory_saver`）：在纯净模式下调低 `stage` 的 WebView2 内存目标级别，通过原生 `WebResourceRequested` 过滤（仅针对观看页的 `IMAGE` / `XHR` / `FETCH` / `PING`）拦截隐藏推荐图与已知统计上报、对音视频流零额外开销，安全释放隐藏 DOM 图片位图，并在小窗模式下温和倾向 720P 以节省内存与显存。
 - 浏览器扩展本地交接服务仅绑定回环地址 `127.0.0.1:17892`，使用本机持久化 256 位随机配对密钥完成双向认证（`GET /health?nonce=...` 的 `HMAC-SHA256` 挑战响应 + `POST /handoff` 在读取 body 前常量时间校验 `X-GhostTV-Token`），对每条连接施加总超时截止时间并在端口冲突时显式告警；同时严格校验 `Host` / 扩展 `Origin` 与视频域 Cookie 白名单，无任何 GET 读取接口，绝不读取/解密硬盘浏览器数据库，也绝不将密钥或 Cookie 写入日志、`config.json` 或 `ghosttv://` 链接。
 
 ## 本地开发与构建
