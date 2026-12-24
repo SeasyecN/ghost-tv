@@ -2,6 +2,15 @@
 
 All notable changes to **GhostTV** are documented in this file.
 
+## v0.3.3 (2026-12-25)
+
+### 亮点摘要 / Highlights
+- **WebView2 全局内存与缓存瘦身**：保持 `chrome` 与 `stage` 共用单一 WebView2 环境不变，关闭 `BackForwardCache`、`Prerender2` 与后台遥测（防止连续刷视频后历史页面常驻内存）；磁盘与媒体缓存从 64 MB 收紧至 24 MB，V8 堆限制调至 160 MB 并启用 `--optimize-for-size`。
+- **「游戏省内存模式」开关（默认开启）& 原生观看页轻量拦截**：在设置面板新增「游戏省内存模式」，开启后视频 `stage` WebView2 同步启用原生 `MEMORY_USAGE_TARGET_LEVEL_LOW`；仅对 `IMAGE / XHR / FETCH / PING` 注册轻量 `WebResourceRequested` 拦截（视频流 `MEDIA` 零经过），在纯净模式观看页拦截广告埋点与隐藏侧栏推荐图/头像，同时严格保护视频流、字幕、弹幕、B站头像弹幕/封面、YouTube 观看记录（`/api/stats/watchtime`）与登录验证码。
+- **模块化站点适配器位图释放 & 小窗优先 720P**：安全移除隐藏区域 `<img>` 与 `<picture><source srcset>` 的图片源以释放已解码位图（跳过 `data:` 占位图、不破坏 Vue/Polymer DOM，关闭模式自动恢复）；小窗（宽度 ≤ 960px）对每个视频仅在播放器就绪后温和尝试一次切 720P，绝不与用户手动选高画质冲突。
+- **Codex 审查边界加固**：解锁后若用户手动 Alt+Tab 切往其他软件再重锁不再强行抢回旧游戏焦点；窗口宽度贴满屏幕时四角切换自动跳过重合坐标不卡死；NumLock 关闭时拒绝误录小键盘数字/小数点键并给出明确提示。
+- **WebView2 Memory Saver, Watch-Page Filtering & Edge-Case Hardening**: Disabled `BackForwardCache`/`Prerender2`, tightened disk/media caches to 24 MB and V8 heap to 160 MB (`--optimize-for-size`), added a default-on Game Memory Saver toggle (`MEMORY_USAGE_TARGET_LEVEL_LOW` on `stage`, watch-page `WebResourceRequested` filtering with strict playback/danmaku/watch-history allowlists, safe `<img>`/`<picture>` bitmap release, and single-shot compact-window 720P hint), plus focus-restore, coincident-corner, and NumLock-off hotkey recorder fixes.
+
 ## v0.3.2 (2026-12-24)
 
 ### 亮点摘要 / Highlights
