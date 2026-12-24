@@ -21,6 +21,7 @@ export interface AppStateSnapshot {
   isLocalStage: boolean;
   clickThrough: boolean;
   pureMode: boolean;
+  memorySaver: boolean;
   cursorDodge: boolean;
   restoreGameFocus: boolean;
   edgeSnap: boolean;
@@ -47,6 +48,7 @@ export interface SettingsPatch {
   cursorDodge?: boolean;
   restoreGameFocus?: boolean;
   pureMode?: boolean;
+  memorySaver?: boolean;
   edgeSnap?: boolean;
   minimizeToTray?: boolean;
   bossPauseMedia?: boolean;
@@ -92,6 +94,7 @@ export const DEFAULT_APP_STATE: AppStateSnapshot = {
   isLocalStage: true,
   clickThrough: false,
   pureMode: true,
+  memorySaver: true,
   cursorDodge: true,
   restoreGameFocus: true,
   edgeSnap: true,

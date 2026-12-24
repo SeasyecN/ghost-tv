@@ -109,6 +109,25 @@ export function OverlaySettingsPanel({
 
       <div className="control-row">
         <div className="control-label">
+          <span>游戏省内存模式</span>
+          <span className="control-sub">
+            纯净模式下拦截隐藏推荐图与上报、开启低内存目标，小窗优先 720P 节省内存与显存
+          </span>
+        </div>
+        <button
+          type="button"
+          aria-label="切换游戏省内存模式"
+          className={`switch ${state.memorySaver ? "on" : ""}`}
+          onClick={() =>
+            void updateSettings({
+              memorySaver: !state.memorySaver,
+            }).then(onStateChange)
+          }
+        />
+      </div>
+
+      <div className="control-row">
+        <div className="control-label">
           <span>贴边磁吸定位</span>
           <span className="control-sub">拖到屏幕边缘与四角自动吸附</span>
         </div>
