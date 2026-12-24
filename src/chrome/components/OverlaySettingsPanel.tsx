@@ -73,6 +73,25 @@ export function OverlaySettingsPanel({
 
       <div className="control-row">
         <div className="control-label">
+          <span>解锁唤出鼠标，重锁回游戏</span>
+          <span className="control-sub">
+            FPS/3D 锁视角下，解锁穿透自动切出鼠标，重新锁定免 Alt+Tab 回到游戏
+          </span>
+        </div>
+        <button
+          type="button"
+          aria-label="切换解锁唤出鼠标与重锁回游戏"
+          className={`switch ${state.restoreGameFocus ? "on" : ""}`}
+          onClick={() =>
+            void updateSettings({
+              restoreGameFocus: !state.restoreGameFocus,
+            }).then(onStateChange)
+          }
+        />
+      </div>
+
+      <div className="control-row">
+        <div className="control-label">
           <span>纯净小电视模式</span>
           <span className="control-sub">自动隐藏侧边栏与评论区，保留原生弹幕</span>
         </div>

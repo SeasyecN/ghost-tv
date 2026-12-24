@@ -1,6 +1,7 @@
 export interface HotkeyMap {
   toggleClickThrough: string;
   bossKey: string;
+  cycleCorner: string;
   playClipboard: string;
   playPause: string;
   seekBackward: string;
@@ -21,6 +22,7 @@ export interface AppStateSnapshot {
   clickThrough: boolean;
   pureMode: boolean;
   cursorDodge: boolean;
+  restoreGameFocus: boolean;
   edgeSnap: boolean;
   minimizeToTray: boolean;
   bossPauseMedia: boolean;
@@ -43,6 +45,7 @@ export interface SettingsPatch {
   opacity?: number;
   dodgeOpacity?: number;
   cursorDodge?: boolean;
+  restoreGameFocus?: boolean;
   pureMode?: boolean;
   edgeSnap?: boolean;
   minimizeToTray?: boolean;
@@ -71,6 +74,7 @@ export interface ExtensionInstallResult {
 export const DEFAULT_HOTKEYS: HotkeyMap = {
   toggleClickThrough: "Ctrl+Alt+Shift+G",
   bossKey: "Ctrl+Alt+Shift+H",
+  cycleCorner: "Ctrl+Alt+Shift+C",
   playClipboard: "Ctrl+Alt+Shift+V",
   playPause: "Ctrl+Alt+Shift+P",
   seekBackward: "Ctrl+Alt+Shift+Left",
@@ -89,6 +93,7 @@ export const DEFAULT_APP_STATE: AppStateSnapshot = {
   clickThrough: false,
   pureMode: true,
   cursorDodge: true,
+  restoreGameFocus: true,
   edgeSnap: true,
   minimizeToTray: true,
   bossPauseMedia: true,

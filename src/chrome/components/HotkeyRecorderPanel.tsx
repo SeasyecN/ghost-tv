@@ -9,6 +9,7 @@ import type {
 const HOTKEY_FIELDS: ReadonlyArray<{ field: HotkeyField; label: string }> = [
   { field: "toggleClickThrough", label: "穿透锁定 / 解锁" },
   { field: "bossKey", label: "老板键隐身 / 呼出" },
+  { field: "cycleCorner", label: "一键四角瞬移（躲避遮挡）" },
   { field: "playClipboard", label: "一键播剪贴板链接" },
   { field: "playPause", label: "播放 / 暂停" },
   { field: "seekBackward", label: "快退 10 秒" },
@@ -45,6 +46,14 @@ const SPECIAL_CODE_MAP: Record<string, string> = {
   Slash: "Slash",
 };
 
+const NUMPAD_SPECIAL_CODES = new Set([
+  "NumpadAdd",
+  "NumpadSubtract",
+  "NumpadMultiply",
+  "NumpadDivide",
+  "NumpadDecimal",
+]);
+
 export function formatRecordedHotkey(
   event: globalThis.KeyboardEvent,
 ): string | null {
@@ -58,12 +67,20 @@ export function formatRecordedHotkey(
   }
 
   let baseKey: string | null = null;
+  let allowSingleKey = false;
   if (/^Key[A-Z]$/.test(event.code)) {
     baseKey = event.code.slice(3);
   } else if (/^Digit[0-9]$/.test(event.code)) {
     baseKey = event.code.slice(5);
   } else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(event.code)) {
     baseKey = event.code;
+    allowSingleKey = true;
+  } else if (
+    /^Numpad[0-9]$/.test(event.code) ||
+    NUMPAD_SPECIAL_CODES.has(event.code)
+  ) {
+    baseKey = event.code;
+    allowSingleKey = true;
   } else if (event.code in SPECIAL_CODE_MAP) {
     baseKey = SPECIAL_CODE_MAP[event.code];
   }
@@ -77,8 +94,7 @@ export function formatRecordedHotkey(
   if (event.shiftKey) parts.push("Shift");
   if (event.metaKey) parts.push("Super");
 
-  const isFunctionKey = /^F\d+$/.test(baseKey);
-  if (parts.length === 0 && !isFunctionKey) {
+  if (parts.length === 0 && !allowSingleKey) {
     return null;
   }
 
