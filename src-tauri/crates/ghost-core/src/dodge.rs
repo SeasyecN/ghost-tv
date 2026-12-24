@@ -1,3 +1,5 @@
+pub const LOCKED_CLIP_MAX_EXTENT: i32 = 8;
+
 /// Pure opacity smoothing & hit-test helpers for Cursor Auto-Dodge.
 #[derive(Debug, Clone, Copy)]
 pub struct DodgeAnimator {
@@ -58,6 +60,27 @@ pub fn point_in_padded_rect(
     px >= left - pad && px <= right + pad && py >= top - pad && py <= bottom + pad
 }
 
+/// Returns `true` when the overlay should fade out to dodge the cursor.
+/// Suppresses dodging when the cursor is hidden or clipped to a tiny lock box
+/// (e.g. FPS/3D camera lock).
+pub fn should_dodge_cursor(
+    cursor_visible: bool,
+    clip_size: Option<(i32, i32)>,
+    cursor_in_window: bool,
+) -> bool {
+    if !cursor_visible {
+        return false;
+    }
+    if matches!(
+        clip_size,
+        Some((w, h)) if (0..=LOCKED_CLIP_MAX_EXTENT).contains(&w)
+            && (0..=LOCKED_CLIP_MAX_EXTENT).contains(&h)
+    ) {
+        return false;
+    }
+    cursor_in_window
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,5 +106,34 @@ mod tests {
     fn detects_cursor_inside_padded_window_rect() {
         assert!(point_in_padded_rect(90, 100, 100, 100, 500, 400, 16));
         assert!(!point_in_padded_rect(80, 100, 100, 100, 500, 400, 16));
+    }
+
+    #[test]
+    fn suppresses_dodge_when_cursor_hidden_or_locked_to_small_clip() {
+        // Hidden cursor always suppresses dodge
+        assert!(!should_dodge_cursor(false, None, true));
+        assert!(!should_dodge_cursor(false, Some((1920, 1080)), true));
+        assert!(!should_dodge_cursor(false, Some((1, 1)), false));
+
+        // Tiny clip boxes (0..=8 on both axes) indicate camera lock
+        for clip in [(0, 0), (1, 1), (8, 8)] {
+            assert!(!should_dodge_cursor(true, Some(clip), true));
+            assert!(!should_dodge_cursor(true, Some(clip), false));
+        }
+
+        // Larger, partial-axis, negative, or absent clips follow cursor_in_window
+        for clip in [
+            None,
+            Some((9, 9)),
+            Some((9, 1)),
+            Some((1, 9)),
+            Some((1920, 1080)),
+            Some((-1, -1)),
+            Some((-1, 4)),
+            Some((4, -1)),
+        ] {
+            assert!(should_dodge_cursor(true, clip, true));
+            assert!(!should_dodge_cursor(true, clip, false));
+        }
     }
 }

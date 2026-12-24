@@ -13,6 +13,14 @@ fn default_play_clipboard() -> String {
     "Ctrl+Alt+Shift+V".into()
 }
 
+fn default_cycle_corner() -> String {
+    "Ctrl+Alt+Shift+C".into()
+}
+
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct HotkeyMap {
@@ -28,6 +36,8 @@ pub struct HotkeyMap {
     pub toggle_mute: String,
     #[serde(default = "default_play_clipboard")]
     pub play_clipboard: String,
+    #[serde(default = "default_cycle_corner")]
+    pub cycle_corner: String,
 }
 
 impl Default for HotkeyMap {
@@ -44,6 +54,7 @@ impl Default for HotkeyMap {
             toggle_danmaku: "Ctrl+Alt+Shift+D".into(),
             toggle_mute: "Ctrl+Alt+Shift+M".into(),
             play_clipboard: default_play_clipboard(),
+            cycle_corner: default_cycle_corner(),
         }
     }
 }
@@ -61,6 +72,7 @@ impl HotkeyMap {
         self.toggle_danmaku = self.toggle_danmaku.trim().into();
         self.toggle_mute = self.toggle_mute.trim().into();
         self.play_clipboard = self.play_clipboard.trim().into();
+        self.cycle_corner = self.cycle_corner.trim().into();
         self
     }
 }
@@ -97,6 +109,8 @@ pub struct GhostConfig {
     pub snap_threshold_px: i32,
     pub minimize_to_tray: bool,
     pub boss_pause_media: bool,
+    #[serde(default = "default_true")]
+    pub restore_game_focus: bool,
     pub last_url: String,
     pub geometry: WindowGeometry,
     pub hotkeys: HotkeyMap,
@@ -114,6 +128,7 @@ impl Default for GhostConfig {
             snap_threshold_px: 20,
             minimize_to_tray: true,
             boss_pause_media: true,
+            restore_game_focus: true,
             last_url: "ghosttv://home".into(),
             geometry: WindowGeometry::default(),
             hotkeys: HotkeyMap::default(),
@@ -252,7 +267,47 @@ mod tests {
         let decoded: GhostConfig = serde_json::from_str(v0_1_json).expect("deserialize v0.1 json");
         assert_eq!(decoded.opacity, 0.85);
         assert!(decoded.boss_pause_media);
+        assert!(decoded.restore_game_focus);
         assert_eq!(decoded.hotkeys.toggle_click_through, "Alt+Shift+G");
         assert_eq!(decoded.hotkeys.play_clipboard, "Ctrl+Alt+Shift+V");
+        assert_eq!(decoded.hotkeys.cycle_corner, "Ctrl+Alt+Shift+C");
+    }
+
+    #[test]
+    fn deserializes_legacy_config_with_restore_focus_and_cycle_corner_defaults() {
+        let legacy_json = r#"{
+            "opacity": 0.90,
+            "bossPauseMedia": false,
+            "hotkeys": {
+                "toggleClickThrough": "Ctrl+Alt+Shift+G",
+                "bossKey": "Ctrl+Alt+Shift+H",
+                "playPause": "Ctrl+Alt+Shift+P",
+                "seekBackward": "Ctrl+Alt+Shift+Left",
+                "seekForward": "Ctrl+Alt+Shift+Right",
+                "opacityUp": "Ctrl+Alt+Shift+Up",
+                "opacityDown": "Ctrl+Alt+Shift+Down",
+                "togglePureMode": "Ctrl+Alt+Shift+T",
+                "toggleDanmaku": "Ctrl+Alt+Shift+D",
+                "toggleMute": "Ctrl+Alt+Shift+M",
+                "playClipboard": "Ctrl+Alt+Shift+V"
+            }
+        }"#;
+
+        let decoded: GhostConfig = serde_json::from_str(legacy_json).expect("deserialize legacy");
+        assert!(!decoded.boss_pause_media);
+        assert!(decoded.restore_game_focus);
+        assert_eq!(decoded.hotkeys.cycle_corner, "Ctrl+Alt+Shift+C");
+
+        let mut custom = decoded;
+        custom.restore_game_focus = false;
+        custom.hotkeys.cycle_corner = " Numpad0 ".into();
+        let custom = custom.sanitized();
+        assert_eq!(custom.hotkeys.cycle_corner, "Numpad0");
+
+        let encoded = serde_json::to_string(&custom).expect("serialize");
+        let round_tripped: GhostConfig = serde_json::from_str(&encoded).expect("round-trip");
+        assert_eq!(custom, round_tripped);
+        assert!(!round_tripped.restore_game_focus);
+        assert_eq!(round_tripped.hotkeys.cycle_corner, "Numpad0");
     }
 }
