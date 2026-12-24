@@ -9,11 +9,19 @@ pub(crate) fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let toggle_ghost =
         MenuItemBuilder::with_id("toggle_ghost", "Toggle Ghost Click-Through").build(app)?;
     let toggle_pure = MenuItemBuilder::with_id("toggle_pure", "Toggle Pure TV Mode").build(app)?;
+    let cycle_corner =
+        MenuItemBuilder::with_id("cycle_corner", "Cycle Corner Position").build(app)?;
     let reset_pos = MenuItemBuilder::with_id("reset_pos", "Reset Window Position").build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "Quit GhostTV").build(app)?;
 
     let menu = MenuBuilder::new(app)
-        .items(&[&toggle_show, &toggle_ghost, &toggle_pure, &reset_pos])
+        .items(&[
+            &toggle_show,
+            &toggle_ghost,
+            &toggle_pure,
+            &cycle_corner,
+            &reset_pos,
+        ])
         .separator()
         .item(&quit)
         .build()?;
@@ -25,6 +33,7 @@ pub(crate) fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
             "toggle_show" => toggle_boss_visibility(app),
             "toggle_ghost" => handle_hotkey(app, HotkeyAction::ToggleClickThrough),
             "toggle_pure" => handle_hotkey(app, HotkeyAction::TogglePureMode),
+            "cycle_corner" => handle_hotkey(app, HotkeyAction::CycleCorner),
             "reset_pos" => reset_window_position(app),
             "quit" => app.exit(0),
             _ => {}

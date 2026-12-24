@@ -62,6 +62,9 @@ pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot
         if let Some(v) = patch.cursor_dodge {
             rt.config.cursor_dodge = v;
         }
+        if let Some(v) = patch.restore_game_focus {
+            rt.config.restore_game_focus = v;
+        }
         if let Some(v) = patch.pure_mode {
             rt.config.pure_mode = v;
         }

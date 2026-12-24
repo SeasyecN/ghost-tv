@@ -5,8 +5,8 @@ use crate::state::{
     MAIN_THREAD_DISPATCH_TIMEOUT, STAGE_WEBVIEW_LABEL,
 };
 use crate::window_ops::{
-    adjust_opacity, apply_click_through, show_main_window, sync_dual_webview_layout,
-    toggle_boss_visibility,
+    adjust_opacity, apply_click_through, cycle_window_corner, show_main_window,
+    sync_dual_webview_layout, toggle_boss_visibility,
 };
 use ghost_core::config::GhostConfig;
 use ghost_core::deeplink::{parse_deep_link, resolve_clipboard_input, DeepLinkRequest};
@@ -517,6 +517,12 @@ pub(crate) fn handle_hotkey(app: &AppHandle, action: HotkeyAction) {
             let handle = app.clone();
             let _ = app.run_on_main_thread(move || {
                 let _ = open_from_clipboard(&handle);
+            });
+        }
+        HotkeyAction::CycleCorner => {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                cycle_window_corner(&handle);
             });
         }
     }

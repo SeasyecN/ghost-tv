@@ -17,6 +17,7 @@ pub enum HotkeyAction {
     ToggleDanmaku,
     ToggleMute,
     PlayClipboard,
+    CycleCorner,
 }
 
 impl HotkeyAction {
@@ -33,6 +34,7 @@ impl HotkeyAction {
             Self::ToggleDanmaku => "toggleDanmaku",
             Self::ToggleMute => "toggleMute",
             Self::PlayClipboard => "playClipboard",
+            Self::CycleCorner => "cycleCorner",
         }
     }
 }
@@ -50,7 +52,7 @@ impl HotkeyRegistry {
         let manager = app.global_shortcut();
         let _ = manager.unregister_all();
 
-        let entries: [(&str, HotkeyAction); 11] = [
+        let entries: [(&str, HotkeyAction); 12] = [
             (&map.toggle_click_through, HotkeyAction::ToggleClickThrough),
             (&map.boss_key, HotkeyAction::BossKey),
             (&map.play_pause, HotkeyAction::PlayPause),
@@ -62,6 +64,7 @@ impl HotkeyRegistry {
             (&map.toggle_danmaku, HotkeyAction::ToggleDanmaku),
             (&map.toggle_mute, HotkeyAction::ToggleMute),
             (&map.play_clipboard, HotkeyAction::PlayClipboard),
+            (&map.cycle_corner, HotkeyAction::CycleCorner),
         ];
 
         let mut next_map = HashMap::new();
@@ -120,4 +123,46 @@ where
             }
         })
         .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cycle_corner_key_name_and_default_shortcut() {
+        assert_eq!(HotkeyAction::CycleCorner.key_name(), "cycleCorner");
+        let default_map = HotkeyMap::default();
+        assert_eq!(default_map.cycle_corner, "Ctrl+Alt+Shift+C");
+        assert!(default_map.cycle_corner.parse::<Shortcut>().is_ok());
+    }
+
+    #[test]
+    fn parses_numpad_and_function_shortcuts() {
+        let keys = [
+            "Numpad0",
+            "Numpad1",
+            "Numpad2",
+            "Numpad3",
+            "Numpad4",
+            "Numpad5",
+            "Numpad6",
+            "Numpad7",
+            "Numpad8",
+            "Numpad9",
+            "NumpadAdd",
+            "NumpadSubtract",
+            "NumpadMultiply",
+            "NumpadDivide",
+            "NumpadDecimal",
+            "F8",
+        ];
+
+        for key in keys {
+            assert!(
+                key.parse::<Shortcut>().is_ok(),
+                "expected shortcut {key} to parse"
+            );
+        }
+    }
 }

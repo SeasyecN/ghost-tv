@@ -24,6 +24,7 @@ pub struct AppStateSnapshot {
     pub last_url: String,
     pub is_local_stage: bool,
     pub click_through: bool,
+    pub restore_game_focus: bool,
     pub pure_mode: bool,
     pub cursor_dodge: bool,
     pub edge_snap: bool,
@@ -53,6 +54,7 @@ pub struct SettingsPatch {
     pub opacity: Option<f64>,
     pub dodge_opacity: Option<f64>,
     pub cursor_dodge: Option<bool>,
+    pub restore_game_focus: Option<bool>,
     pub pure_mode: Option<bool>,
     pub edge_snap: Option<bool>,
     pub minimize_to_tray: Option<bool>,
@@ -197,6 +199,7 @@ impl AppState {
             last_url: rt.config.last_url.clone(),
             is_local_stage: rt.is_local_stage,
             click_through: rt.click_through,
+            restore_game_focus: rt.config.restore_game_focus,
             pure_mode: rt.config.pure_mode,
             cursor_dodge: rt.config.cursor_dodge,
             edge_snap: rt.config.edge_snap,
@@ -216,6 +219,7 @@ impl AppState {
         let rt = self.runtime.lock().expect("runtime lock");
         OverlayControl {
             click_through: rt.click_through,
+            restore_game_focus: rt.config.restore_game_focus,
             cursor_dodge: rt.config.cursor_dodge,
             opacity: rt.config.opacity,
             dodge_opacity: rt.config.dodge_opacity,

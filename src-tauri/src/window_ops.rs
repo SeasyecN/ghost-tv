@@ -4,7 +4,9 @@ use crate::state::{
     emit_state, AppState, WebviewSlot, CHROME_WEBVIEW_LABEL, MAIN_WINDOW_LABEL, STAGE_WEBVIEW_LABEL,
 };
 use ghost_core::config::{step_opacity, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH};
-use ghost_core::layout::{compute_dual_layout, snap_window_to_monitor, IntRect, LayoutMode};
+use ghost_core::layout::{
+    compute_dual_layout, next_corner_position, snap_window_to_monitor, Corner, IntRect, LayoutMode,
+};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, PhysicalPosition};
@@ -377,6 +379,70 @@ pub(crate) fn schedule_geometry_settle(app: &AppHandle, allow_snap: bool) {
             state.save_config();
         });
     });
+}
+
+/// Must run strictly on the main thread.
+pub(crate) fn cycle_window_corner(app: &AppHandle) {
+    let Some(window) = app.get_window(MAIN_WINDOW_LABEL) else {
+        return;
+    };
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let Ok(Some(monitor)) = window.current_monitor() else {
+        return;
+    };
+    let Ok(pos) = window.outer_position() else {
+        return;
+    };
+    let Ok(outer_size) = window.outer_size() else {
+        return;
+    };
+    let Ok(inner_size) = window.inner_size() else {
+        return;
+    };
+
+    let work = monitor.work_area();
+    let win_rect = IntRect {
+        x: pos.x,
+        y: pos.y,
+        width: outer_size.width as i32,
+        height: outer_size.height as i32,
+    };
+    let mon_rect = IntRect {
+        x: work.position.x,
+        y: work.position.y,
+        width: work.size.width as i32,
+        height: work.size.height as i32,
+    };
+    let (corner, nx, ny) = next_corner_position(win_rect, mon_rect, 8);
+
+    state.geometry_seq.fetch_add(1, Ordering::Relaxed);
+    state.snapping.store(true, Ordering::Relaxed);
+    let move_res = window.set_position(PhysicalPosition::new(nx, ny));
+    state.snapping.store(false, Ordering::Relaxed);
+    if move_res.is_err() {
+        return;
+    }
+
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let logical_size = inner_size.to_logical::<f64>(scale);
+    {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        rt.config.geometry.x = Some((nx as f64 / scale).round() as i32);
+        rt.config.geometry.y = Some((ny as f64 / scale).round() as i32);
+        rt.config.geometry.width = logical_size.width.max(MIN_WINDOW_WIDTH);
+        rt.config.geometry.height = logical_size.height.max(MIN_WINDOW_HEIGHT);
+    }
+    state.save_config();
+
+    let corner_label = match corner {
+        Corner::TopRight => "右上角",
+        Corner::BottomRight => "右下角",
+        Corner::BottomLeft => "左下角",
+        Corner::TopLeft => "左上角",
+    };
+    show_stage_toast(app, &format!("已切换至{corner_label}"));
 }
 
 pub(crate) fn reset_window_position(app: &AppHandle) {
