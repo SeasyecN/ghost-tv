@@ -2,6 +2,14 @@
 
 All notable changes to **GhostTV** are documented in this file.
 
+## v0.3.2 (2026-12-24)
+
+### 亮点摘要 / Highlights
+- **FPS / 3D 锁视角智能识别，消除光标躲避误触发**：结合标准 Win32 `GetCursorInfo` 与 `GetClipCursor`（100% 零注入），在游戏隐藏光标或将光标锁定于极小中心区域（≤ 8×8 px）时自动暂停光标躲避，彻底解决对枪/甩镜头时小电视乱闪或卡死在 10% 透明的问题；按 `Esc / Tab / Alt / M` 呼出背包或菜单恢复鼠标后，光标躲避瞬间自动恢复生效。
+- **解锁自动唤出鼠标 → 重锁免 Alt+Tab 秒回游戏**：新增「解锁唤出鼠标，重锁回游戏」焦点闭环（默认开启，可在设置面板随时关闭）。在 FPS/3D 锁视角下按解锁热键时自动记录当前前台游戏窗口并激活小电视以释放游戏鼠标锁；操作完重新锁定穿透后自动归还焦点给游戏（校验窗口存活、可见且未最小化）。
+- **纯键盘「一键四角瞬移」& 小键盘单键录键**：新增全局热键 `Ctrl + Alt + Shift + C`（同步加入托盘菜单），在不抢游戏焦点、不退出穿透锁定的前提下按「右上 → 右下 → 左下 → 左上」顺时针切角躲避游戏 HUD/小地图遮挡；热键录制器扩展支持 `Numpad0–9` 及小键盘运算键，功能键与小键盘均支持单键直接录制，方便单手游戏操作。
+- **FPS/3D Locked-Camera Polish & Corner Cycling**: Added zero-injection `GetCursorInfo`/`GetClipCursor` hidden-cursor & camera-lock detection to prevent false dodge flickering, automatic focus capture/restore when unlocking/relocking click-through (`restoreGameFocus`, default on), a keyboard-only clockwise `cycleCorner` hotkey (`Ctrl+Alt+Shift+C`) + tray action, and single-key Numpad support in the hotkey recorder.
+
 ## v0.3.1 (2026-12-24)
 
 ### 亮点摘要 / Highlights
