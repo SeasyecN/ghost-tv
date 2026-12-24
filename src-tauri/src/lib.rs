@@ -146,6 +146,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         OverlayControl {
             click_through: false,
             cursor_dodge: config.cursor_dodge,
+            restore_game_focus: config.restore_game_focus,
             opacity: config.opacity,
             dodge_opacity: config.dodge_opacity,
             dodge_padding_px: config.dodge_padding_px,

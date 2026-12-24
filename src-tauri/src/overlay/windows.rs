@@ -2,19 +2,22 @@
 //!
 //! Anti-cheat guarantee: Zero DLL injection, zero DirectX/Vulkan hooks, zero game memory reads.
 //! Uses standard Win32 extended styles (`WS_EX_LAYERED`, `WS_EX_TRANSPARENT`, `WS_EX_NOACTIVATE`),
-//! `SetLayeredWindowAttributes` for GPU-composited opacity, and `GetCursorPos` + `GetWindowRect`
-//! for smooth cursor auto-dodge.
+//! `SetLayeredWindowAttributes` for GPU-composited opacity, `GetCursorInfo` + `GetClipCursor` +
+//! `GetCursorPos` + `GetWindowRect` for lock-aware cursor auto-dodge, and
+//! `GetForegroundWindow` + `SetForegroundWindow` for seamless focus restoration.
 
+use ghost_core::dodge::{point_in_padded_rect, should_dodge_cursor};
 use std::ffi::c_void;
-use ghost_core::dodge::point_in_padded_rect;
 use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetWindowLongPtrW, GetWindowRect, IsWindowVisible, SetLayeredWindowAttributes,
-    SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, LWA_ALPHA, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+    GetClipCursor, GetCursorInfo, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW,
+    GetWindowRect, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow,
+    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, CURSORINFO, CURSOR_SHOWING,
+    GWL_EXSTYLE, HWND_TOPMOST, LWA_ALPHA, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
 };
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NativeWindowHandle(isize);
 
 // HWND values are process-global Win32 handles safe to pass to our polling thread.
@@ -24,6 +27,18 @@ unsafe impl Sync for NativeWindowHandle {}
 impl NativeWindowHandle {
     pub fn from_raw_ptr(raw: *mut c_void) -> Self {
         Self(raw as isize)
+    }
+
+    pub fn from_isize(raw: isize) -> Option<Self> {
+        (raw != 0).then_some(Self(raw))
+    }
+
+    pub fn as_isize(self) -> isize {
+        self.0
+    }
+
+    pub fn is_valid(self) -> bool {
+        self.0 != 0
     }
 
     fn as_hwnd(self) -> HWND {
@@ -100,13 +115,36 @@ pub fn set_window_alpha(handle: NativeWindowHandle, alpha: u8) -> bool {
     }
 }
 
-/// Checks whether the mouse cursor is currently inside the padded window bounds.
+fn get_clip_cursor_size() -> Option<(i32, i32)> {
+    let mut clip = RECT::default();
+    unsafe {
+        if GetClipCursor(&mut clip).is_err() {
+            return None;
+        }
+    }
+    Some((
+        clip.right.saturating_sub(clip.left),
+        clip.bottom.saturating_sub(clip.top),
+    ))
+}
+
+/// Checks whether cursor auto-dodge should trigger based on cursor visibility,
+/// clip confinement (FPS camera lock detection), and padded window bounds.
 pub fn is_cursor_over_window(handle: NativeWindowHandle, padding_px: i32) -> bool {
     let hwnd = handle.as_hwnd();
     unsafe {
         if !IsWindowVisible(hwnd).as_bool() {
             return false;
         }
+        let mut ci = CURSORINFO {
+            cbSize: std::mem::size_of::<CURSORINFO>() as u32,
+            ..Default::default()
+        };
+        if GetCursorInfo(&mut ci).is_err() {
+            return false;
+        }
+        let cursor_visible = (ci.flags.0 & CURSOR_SHOWING.0) != 0 && !ci.hCursor.is_invalid();
+        let clip_size = get_clip_cursor_size();
         let mut cursor = POINT::default();
         if GetCursorPos(&mut cursor).is_err() {
             return false;
@@ -115,7 +153,7 @@ pub fn is_cursor_over_window(handle: NativeWindowHandle, padding_px: i32) -> boo
         if GetWindowRect(hwnd, &mut rect).is_err() {
             return false;
         }
-        point_in_padded_rect(
+        let cursor_in_window = point_in_padded_rect(
             cursor.x,
             cursor.y,
             rect.left,
@@ -123,6 +161,58 @@ pub fn is_cursor_over_window(handle: NativeWindowHandle, padding_px: i32) -> boo
             rect.right,
             rect.bottom,
             padding_px,
-        )
+        );
+        should_dodge_cursor(cursor_visible, clip_size, cursor_in_window)
+    }
+}
+
+/// Captures the current foreground window when it is a valid window other than our overlay.
+pub fn capture_foreground_window(
+    self_handle: Option<NativeWindowHandle>,
+) -> Option<NativeWindowHandle> {
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.0.is_null() || !IsWindow(Some(fg)).as_bool() {
+            return None;
+        }
+        let handle = NativeWindowHandle::from_raw_ptr(fg.0);
+        if Some(handle) == self_handle {
+            return None;
+        }
+        Some(handle)
+    }
+}
+
+/// Activates our overlay window if it is not already the foreground window.
+pub fn activate_window(handle: NativeWindowHandle) {
+    if !handle.is_valid() {
+        return;
+    }
+    let hwnd = handle.as_hwnd();
+    unsafe {
+        if GetForegroundWindow() != hwnd {
+            let _ = SetForegroundWindow(hwnd);
+        }
+    }
+}
+
+/// Restores foreground focus to a previously captured external window if still valid, visible,
+/// and not minimized.
+pub fn restore_foreground_window(
+    target: NativeWindowHandle,
+    self_handle: Option<NativeWindowHandle>,
+) {
+    if !target.is_valid() || Some(target) == self_handle {
+        return;
+    }
+    let target_hwnd = target.as_hwnd();
+    unsafe {
+        if !IsWindow(Some(target_hwnd)).as_bool()
+            || !IsWindowVisible(target_hwnd).as_bool()
+            || IsIconic(target_hwnd).as_bool()
+        {
+            return;
+        }
+        let _ = SetForegroundWindow(target_hwnd);
     }
 }

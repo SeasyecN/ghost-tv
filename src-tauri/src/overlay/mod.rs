@@ -3,7 +3,7 @@ pub mod webview_memory;
 pub mod windows;
 
 use ghost_core::dodge::DodgeAnimator;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -13,13 +13,14 @@ use tauri::Window;
 use self::windows::NativeWindowHandle;
 
 #[cfg(not(windows))]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NativeWindowHandle;
 
 #[derive(Debug, Clone, Copy)]
 pub struct OverlayControl {
     pub click_through: bool,
     pub cursor_dodge: bool,
+    pub restore_game_focus: bool,
     pub opacity: f64,
     pub dodge_opacity: f64,
     pub dodge_padding_px: i32,
@@ -31,6 +32,7 @@ impl Default for OverlayControl {
         Self {
             click_through: false,
             cursor_dodge: true,
+            restore_game_focus: true,
             opacity: 0.92,
             dodge_opacity: 0.10,
             dodge_padding_px: 16,
@@ -45,6 +47,12 @@ struct SharedState {
     alpha_gen: u64,
 }
 
+enum FocusAction {
+    None,
+    ActivateSelf,
+    RestorePrevious(isize),
+}
+
 pub struct OverlayEngine {
     handle: Option<NativeWindowHandle>,
     shared: Arc<Mutex<SharedState>>,
@@ -52,6 +60,10 @@ pub struct OverlayEngine {
     /// Lock ordering is always `alpha_io` -> `shared`.
     alpha_io: Arc<Mutex<()>>,
     running: Arc<AtomicBool>,
+    /// Previously active external foreground HWND (0 means none).
+    prev_foreground: AtomicIsize,
+    /// Monotonic counter guarding out-of-order focus transitions after releasing locks.
+    focus_seq: AtomicU64,
 }
 
 impl OverlayEngine {
@@ -138,11 +150,13 @@ impl OverlayEngine {
             shared,
             alpha_io,
             running,
+            prev_foreground: AtomicIsize::new(0),
+            focus_seq: AtomicU64::new(0),
         }
     }
 
     pub fn update_control(&self, window: &Window, next: OverlayControl) {
-        let Ok(_io_guard) = self.alpha_io.lock() else {
+        let Ok(io_guard) = self.alpha_io.lock() else {
             return;
         };
         let (prev_click_through, prev_visible, alpha_byte) = {
@@ -159,6 +173,21 @@ impl OverlayEngine {
 
         let click_changed = prev_click_through != next.click_through;
         let became_visible = !prev_visible && next.visible;
+        let unlocking = prev_click_through && !next.click_through;
+        let locking = !prev_click_through && next.click_through;
+
+        if !next.restore_game_focus {
+            self.prev_foreground.store(0, Ordering::Relaxed);
+            self.focus_seq.fetch_add(1, Ordering::Relaxed);
+        } else if unlocking {
+            // Capture the external foreground window before removing click-through / NOACTIVATE.
+            let captured = if next.visible {
+                capture_prev_foreground(self.handle)
+            } else {
+                0
+            };
+            self.prev_foreground.store(captured, Ordering::Relaxed);
+        }
 
         if click_changed {
             let _ = window.set_ignore_cursor_events(next.click_through);
@@ -176,6 +205,43 @@ impl OverlayEngine {
         if !applied {
             if let Ok(mut guard) = self.shared.lock() {
                 guard.animator.invalidate_cache();
+            }
+        }
+
+        let focus_action = if unlocking && next.restore_game_focus && next.visible {
+            FocusAction::ActivateSelf
+        } else if locking {
+            let prev_fg = self.prev_foreground.swap(0, Ordering::Relaxed);
+            if next.restore_game_focus && next.visible && prev_fg != 0 {
+                FocusAction::RestorePrevious(prev_fg)
+            } else {
+                FocusAction::None
+            }
+        } else {
+            FocusAction::None
+        };
+        let my_focus_seq = if click_changed {
+            Some(
+                self.focus_seq
+                    .fetch_add(1, Ordering::Relaxed)
+                    .wrapping_add(1),
+            )
+        } else {
+            None
+        };
+
+        // Release `alpha_io` (and `shared` is already released) before any Win32 focus switch.
+        drop(io_guard);
+
+        if let Some(seq) = my_focus_seq {
+            if self.focus_seq.load(Ordering::Relaxed) == seq {
+                match focus_action {
+                    FocusAction::None => {}
+                    FocusAction::ActivateSelf => activate_overlay(window, self.handle),
+                    FocusAction::RestorePrevious(prev_fg) => {
+                        restore_previous_foreground(prev_fg, self.handle);
+                    }
+                }
             }
         }
     }
@@ -235,3 +301,38 @@ fn is_cursor_over(handle: Option<NativeWindowHandle>, padding_px: i32) -> bool {
 fn is_cursor_over(_handle: Option<NativeWindowHandle>, _padding_px: i32) -> bool {
     false
 }
+
+#[cfg(windows)]
+fn capture_prev_foreground(self_handle: Option<NativeWindowHandle>) -> isize {
+    windows::capture_foreground_window(self_handle)
+        .map(NativeWindowHandle::as_isize)
+        .unwrap_or(0)
+}
+
+#[cfg(not(windows))]
+fn capture_prev_foreground(_self_handle: Option<NativeWindowHandle>) -> isize {
+    0
+}
+
+#[cfg(windows)]
+fn activate_overlay(window: &Window, handle: Option<NativeWindowHandle>) {
+    let _ = window.set_focus();
+    if let Some(h) = handle {
+        windows::activate_window(h);
+    }
+}
+
+#[cfg(not(windows))]
+fn activate_overlay(window: &Window, _handle: Option<NativeWindowHandle>) {
+    let _ = window.set_focus();
+}
+
+#[cfg(windows)]
+fn restore_previous_foreground(raw_handle: isize, self_handle: Option<NativeWindowHandle>) {
+    if let Some(prev) = NativeWindowHandle::from_isize(raw_handle) {
+        windows::restore_foreground_window(prev, self_handle);
+    }
+}
+
+#[cfg(not(windows))]
+fn restore_previous_foreground(_raw_handle: isize, _self_handle: Option<NativeWindowHandle>) {}
