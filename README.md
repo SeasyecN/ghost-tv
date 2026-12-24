@@ -29,9 +29,9 @@ Standard browser Picture-in-Picture windows capture mouse clicks, block your min
 - **100% Anti-Cheat Safe (Zero Injection)**: Pure OS-level topmost layered window (`WS_EX_LAYERED`, `WS_EX_TRANSPARENT`, `WS_EX_NOACTIVATE`). No DLL injection, no DirectX/Vulkan hooking, no game memory reads. Works with Borderless Windowed games.
 - **Native Playback & Bilibili Danmaku**: Uses an isolated system WebView2 with persistent login cookies — keeping HD playback and Bilibili's real danmaku intact (no broken `<iframe>`).
 - **One-Key Ghost Click-Through**: Collapses the control bar to `0px` and passes all mouse clicks straight through to your game.
-- **Smooth Cursor Auto-Dodge**: When locked in Ghost Mode, moving your mouse near the TV smoothly fades it to near-invisible so it never blocks HUDs, minimaps, or loot.
+- **Smooth Cursor Auto-Dodge & FPS/3D Mouselook Optimization**: When locked in Ghost Mode, moving your mouse near the TV smoothly fades it to near-invisible so it never blocks HUDs, minimaps, or loot. In FPS/3D games with a hidden or confined cursor, auto-dodge pauses automatically; unlocking click-through reveals the cursor, and re-locking restores focus straight back to your game without Alt-Tabbing.
 - **Modular Site Adapters**: Clean per-site adapters (`src/adapters/`) auto-strip navbars, sidebars, and comments on watch pages while letting you browse normally on home/search pages.
-- **In-Game Global Hotkeys & Local Player**: Control playback, opacity, danmaku, and boss-key hide without leaving your game — or drag-and-drop local `.mp4` / `.webm` / `.mkv` files.
+- **In-Game Global Hotkeys & Local Player**: Control playback, corner position, opacity, danmaku, and boss-key hide without leaving your game (with single-key function & numpad hotkey recording) — or drag-and-drop local `.mp4` / `.webm` / `.mkv` files.
 
 ## One-Click Send from Browser
 
@@ -54,6 +54,7 @@ All shortcuts can be customized, disabled, or reset in **Settings** via the buil
 | --- | --- |
 | Toggle Ghost Click-Through Lock | `Ctrl + Alt + Shift + G` |
 | Boss Key (Instant Hide & Auto-Pause / Show & Resume) | `Ctrl + Alt + Shift + H` |
+| Cycle Window Corner Position | `Ctrl + Alt + Shift + C` |
 | Play Video Link from Clipboard | `Ctrl + Alt + Shift + V` |
 | Play / Pause | `Ctrl + Alt + Shift + P` |
 | Seek Backward / Forward (±10s) | `Ctrl + Alt + Shift + Left` / `Right` |
