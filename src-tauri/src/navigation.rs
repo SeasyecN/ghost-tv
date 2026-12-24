@@ -144,6 +144,16 @@ pub(crate) fn sync_stage_pure_mode(app: &AppHandle, enabled: bool, silent: bool)
     );
 }
 
+pub(crate) fn sync_stage_memory_saver(app: &AppHandle, enabled: bool) {
+    let flag = if enabled { "true" } else { "false" };
+    eval_stage(
+        app,
+        &format!(
+            "window.__GHOST_TV_MEMORY_SAVER__ = {flag}; if (window.__GHOST_TV__ && window.__GHOST_TV__.setMemorySaver) {{ window.__GHOST_TV__.setMemorySaver({flag}, false); }}"
+        ),
+    );
+}
+
 /// Must run strictly on the main thread.
 pub(crate) fn navigate_stage_on_main(
     app: &AppHandle,
@@ -555,7 +565,7 @@ pub(crate) fn handle_stage_page_load(
 ) {
     let is_local = is_local_stage_url(url);
     let is_http = url.scheme() == "http" || url.scheme() == "https";
-    let (pure_mode, pending_seek) = if let Some(state) = app.try_state::<AppState>() {
+    let (pure_mode, memory_saver, pending_seek) = if let Some(state) = app.try_state::<AppState>() {
         let mut rt = state.runtime.lock().expect("runtime lock");
         if is_local {
             rt.current_url = "ghosttv://home".into();
@@ -584,15 +594,16 @@ pub(crate) fn handle_stage_page_load(
         };
         #[cfg(windows)]
         let seek: Option<u32> = None;
-        (rt.config.pure_mode, seek)
+        (rt.config.pure_mode, rt.config.memory_saver, seek)
     } else {
-        (true, None)
+        (true, true, None)
     };
 
     if is_finished {
-        let flag = if pure_mode { "true" } else { "false" };
+        let pure_flag = if pure_mode { "true" } else { "false" };
+        let memory_flag = if memory_saver { "true" } else { "false" };
         let _ = webview.eval(format!(
-            "window.__GHOST_TV_PURE_PREF__ = {flag}; if (window.__GHOST_TV__) {{ window.__GHOST_TV__.setPureMode({flag}, true); }}"
+            "window.__GHOST_TV_PURE_PREF__ = {pure_flag}; window.__GHOST_TV_MEMORY_SAVER__ = {memory_flag}; if (window.__GHOST_TV__) {{ window.__GHOST_TV__.setPureMode({pure_flag}, true); if (window.__GHOST_TV__.setMemorySaver) {{ window.__GHOST_TV__.setMemorySaver({memory_flag}, true); }} }}"
         ));
         if let Some(secs) = pending_seek {
             let _ = webview.eval(format!(
@@ -612,11 +623,14 @@ pub(crate) fn attach_stage_navigation_handlers(app: &AppHandle, stage: &tauri::W
 
     let app_start = app.clone();
     let app_complete = app.clone();
+    let app_filter = app.clone();
     let _ = stage.with_webview(move |platform| {
         let controller = platform.controller();
         let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
             return;
         };
+
+        crate::stage_filter::attach_stage_resource_filter(&app_filter, &core);
 
         let mut start_token: i64 = 0;
         let start_handler = NavigationStartingEventHandler::create(Box::new(move |_wv, args| {

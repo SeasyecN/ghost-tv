@@ -5,6 +5,8 @@ mod hotkeys;
 mod navigation;
 mod overlay;
 mod protocol;
+#[cfg(windows)]
+mod stage_filter;
 mod state;
 mod tray;
 mod window_ops;
@@ -136,10 +138,9 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         LogicalPosition::new(layout.stage.x, layout.stage.y),
         LogicalSize::new(layout.stage.width, layout.stage.height),
     )?;
+    set_memory_usage_low(&stage_webview, config.memory_saver);
     #[cfg(windows)]
     attach_stage_navigation_handlers(app.handle(), &stage_webview);
-    #[cfg(not(windows))]
-    let _ = stage_webview;
 
     let overlay = OverlayEngine::attach(
         &window,

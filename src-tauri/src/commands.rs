@@ -2,11 +2,13 @@ use crate::extension_installer;
 use crate::handoff;
 use crate::hotkeys::HotkeyRegistry;
 use crate::navigation::{
-    eval_stage, navigate_stage_on_main, open_from_clipboard, sync_stage_pure_mode,
+    eval_stage, navigate_stage_on_main, open_from_clipboard, sync_stage_memory_saver,
+    sync_stage_pure_mode,
 };
+use crate::overlay::webview_memory::set_memory_usage_low;
 use crate::state::{
     emit_state, run_on_main_sync, AppState, AppStateSnapshot, PairingInfo, SettingsPatch,
-    MAIN_WINDOW_LABEL,
+    MAIN_WINDOW_LABEL, STAGE_WEBVIEW_LABEL,
 };
 use crate::window_ops::{
     apply_click_through, hide_main_window, reset_window_position, sync_dual_webview_layout,
@@ -50,9 +52,10 @@ pub fn set_drawer_open(app: AppHandle, open: bool) -> AppStateSnapshot {
 #[tauri::command]
 pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot {
     let state = app.state::<AppState>();
-    let pure_changed = {
+    let (pure_changed, memory_saver_changed) = {
         let mut rt = state.runtime.lock().expect("runtime lock");
         let prev_pure = rt.config.pure_mode;
+        let prev_memory_saver = rt.config.memory_saver;
         if let Some(v) = patch.opacity {
             rt.config.opacity = v;
         }
@@ -68,6 +71,9 @@ pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot
         if let Some(v) = patch.pure_mode {
             rt.config.pure_mode = v;
         }
+        if let Some(v) = patch.memory_saver {
+            rt.config.memory_saver = v;
+        }
         if let Some(v) = patch.edge_snap {
             rt.config.edge_snap = v;
         }
@@ -78,11 +84,10 @@ pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot
             rt.config.boss_pause_media = v;
         }
         rt.config = rt.config.clone().sanitized();
-        if prev_pure != rt.config.pure_mode {
-            Some(rt.config.pure_mode)
-        } else {
-            None
-        }
+        (
+            (prev_pure != rt.config.pure_mode).then_some(rt.config.pure_mode),
+            (prev_memory_saver != rt.config.memory_saver).then_some(rt.config.memory_saver),
+        )
     };
 
     if let Some(window) = app.get_window(MAIN_WINDOW_LABEL) {
@@ -92,6 +97,12 @@ pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot
     }
     if let Some(pure_mode) = pure_changed {
         sync_stage_pure_mode(&app, pure_mode, false);
+    }
+    if let Some(memory_saver) = memory_saver_changed {
+        if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
+            set_memory_usage_low(&stage, memory_saver);
+        }
+        sync_stage_memory_saver(&app, memory_saver);
     }
     state.save_config();
     emit_state(&app);

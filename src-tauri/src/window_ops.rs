@@ -89,7 +89,7 @@ pub(crate) fn sync_dual_webview_layout(app: &AppHandle) {
     };
     let scale = window.scale_factor().unwrap_or(1.0);
     let logical_size = inner_size.to_logical::<f64>(scale);
-    let (visible, mode) = {
+    let (visible, mode, stage_low_memory) = {
         let rt = state.runtime.lock().expect("runtime lock");
         let mode = if rt.click_through {
             LayoutMode::GhostLocked
@@ -98,7 +98,7 @@ pub(crate) fn sync_dual_webview_layout(app: &AppHandle) {
         } else {
             LayoutMode::Interactive
         };
-        (rt.visible, mode)
+        (rt.visible, mode, rt.config.memory_saver)
     };
     let layout = compute_dual_layout(logical_size.width, logical_size.height, mode);
 
@@ -117,7 +117,7 @@ pub(crate) fn sync_dual_webview_layout(app: &AppHandle) {
         } else if visible {
             let _ = stage.set_position(LogicalPosition::new(layout.stage.x, layout.stage.y));
             let _ = stage.set_size(LogicalSize::new(layout.stage.width, layout.stage.height));
-            request_slot_resume(app, WebviewSlot::Stage, &stage, false);
+            request_slot_resume(app, WebviewSlot::Stage, &stage, stage_low_memory);
         }
     }
 }
@@ -169,18 +169,23 @@ pub(crate) fn show_main_window(app: &AppHandle, resume_boss_media: bool) {
         return;
     };
 
-    let (was_hidden, boss_pause_media, should_resume_chrome) = {
+    let (was_hidden, boss_pause_media, should_resume_chrome, stage_low_memory) = {
         let mut rt = state.runtime.lock().expect("runtime lock");
         let was_hidden = !rt.visible;
         rt.visible = true;
         // Cancel any pending delayed stage suspend queued during hide.
         rt.visibility_seq = rt.visibility_seq.wrapping_add(1);
         let should_resume_chrome = !rt.click_through;
-        (was_hidden, rt.config.boss_pause_media, should_resume_chrome)
+        (
+            was_hidden,
+            rt.config.boss_pause_media,
+            should_resume_chrome,
+            rt.config.memory_saver,
+        )
     };
 
     if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
-        request_slot_resume(app, WebviewSlot::Stage, &stage, false);
+        request_slot_resume(app, WebviewSlot::Stage, &stage, stage_low_memory);
     }
     if should_resume_chrome {
         if let Some(chrome) = app.get_webview(CHROME_WEBVIEW_LABEL) {

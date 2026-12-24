@@ -18,16 +18,16 @@ use tauri::Webview;
 ///   process-isolated from untrusted remote video sites in `stage`.
 #[cfg(windows)]
 pub const WEBVIEW2_BROWSER_ARGS: &str = concat!(
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,MediaRouter,OptimizationHints,AutofillServerCommunication ",
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,MediaRouter,OptimizationHints,AutofillServerCommunication,BackForwardCache,Prerender2,InterestFeedContentSuggestions,MetricsReporting ",
     "--disable-background-networking ",
     "--disable-component-update ",
     "--disable-sync ",
     "--disable-extensions ",
     "--disable-default-apps ",
     "--disable-domain-reliability ",
-    "--disk-cache-size=67108864 ",
-    "--media-cache-size=67108864 ",
-    "--js-flags=--max-old-space-size=256 ",
+    "--disk-cache-size=25165824 ",
+    "--media-cache-size=25165824 ",
+    "--js-flags=--max-old-space-size=160,--optimize-for-size ",
     "--autoplay-policy=no-user-gesture-required",
 );
 
@@ -131,8 +131,8 @@ where
 }
 
 /// Resumes a suspended webview via `ICoreWebView2_3::Resume`, restores its desired memory target
-/// level (`LOW` for the 40px `chrome` bar, `NORMAL` for active `stage` video), and optionally
-/// shows the controller again.
+/// level (`LOW` for `chrome` or `stage` when `memory_saver` is enabled, `NORMAL` otherwise), and
+/// optionally shows the controller again.
 pub fn resume_webview(webview: &Webview, keep_low_memory: bool, show: bool) {
     #[cfg(windows)]
     {
