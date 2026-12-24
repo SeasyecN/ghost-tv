@@ -183,6 +183,14 @@ pub fn capture_foreground_window(
     }
 }
 
+/// Returns `true` when `handle` is currently the foreground window.
+pub fn is_foreground_window(handle: NativeWindowHandle) -> bool {
+    if !handle.is_valid() {
+        return false;
+    }
+    unsafe { GetForegroundWindow() == handle.as_hwnd() }
+}
+
 /// Activates our overlay window if it is not already the foreground window.
 pub fn activate_window(handle: NativeWindowHandle) {
     if !handle.is_valid() {

@@ -173,6 +173,14 @@ pub fn next_corner_position(win: IntRect, monitor: IntRect, margin: i32) -> (Cor
         }
     }
 
+    let (_, cur_x, cur_y) = corners[nearest_idx];
+    for step in 1..=corners.len() {
+        let candidate = corners[(nearest_idx + step) % corners.len()];
+        if (candidate.1, candidate.2) != (cur_x, cur_y) {
+            return candidate;
+        }
+    }
+
     corners[(nearest_idx + 1) % corners.len()]
 }
 
@@ -380,5 +388,31 @@ mod tests {
             next_corner_position(normal, monitor, -15),
             (Corner::TopRight, 700, 50)
         );
+    }
+
+    #[test]
+    fn skips_coincident_corners_when_window_matches_monitor_width() {
+        let monitor = IntRect {
+            x: 0,
+            y: 0,
+            width: 1000,
+            height: 800,
+        };
+        let mut win = IntRect {
+            x: 0,
+            y: 8,
+            width: 1000,
+            height: 355,
+        };
+        let (c1, x1, y1) = next_corner_position(win, monitor, 8);
+        assert_eq!((c1, x1, y1), (Corner::BottomRight, 0, 437));
+        win.x = x1;
+        win.y = y1;
+        let (c2, x2, y2) = next_corner_position(win, monitor, 8);
+        assert_eq!((c2, x2, y2), (Corner::TopLeft, 0, 8));
+        win.x = x2;
+        win.y = y2;
+        let (c3, x3, y3) = next_corner_position(win, monitor, 8);
+        assert_eq!((c3, x3, y3), (Corner::BottomRight, 0, 437));
     }
 }

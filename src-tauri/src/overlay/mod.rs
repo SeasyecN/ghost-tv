@@ -175,6 +175,13 @@ impl OverlayEngine {
         let became_visible = !prev_visible && next.visible;
         let unlocking = prev_click_through && !next.click_through;
         let locking = !prev_click_through && next.click_through;
+        // Check foreground ownership before mutating window styles on lock so we never
+        // yank focus back to an older game if the user manually Alt+Tabbed elsewhere.
+        let was_overlay_foreground = if locking {
+            is_overlay_foreground(self.handle)
+        } else {
+            false
+        };
 
         if !next.restore_game_focus {
             self.prev_foreground.store(0, Ordering::Relaxed);
@@ -212,7 +219,7 @@ impl OverlayEngine {
             FocusAction::ActivateSelf
         } else if locking {
             let prev_fg = self.prev_foreground.swap(0, Ordering::Relaxed);
-            if next.restore_game_focus && next.visible && prev_fg != 0 {
+            if was_overlay_foreground && next.restore_game_focus && next.visible && prev_fg != 0 {
                 FocusAction::RestorePrevious(prev_fg)
             } else {
                 FocusAction::None
@@ -300,6 +307,16 @@ fn is_cursor_over(handle: Option<NativeWindowHandle>, padding_px: i32) -> bool {
 #[cfg(not(windows))]
 fn is_cursor_over(_handle: Option<NativeWindowHandle>, _padding_px: i32) -> bool {
     false
+}
+
+#[cfg(windows)]
+fn is_overlay_foreground(handle: Option<NativeWindowHandle>) -> bool {
+    handle.is_some_and(windows::is_foreground_window)
+}
+
+#[cfg(not(windows))]
+fn is_overlay_foreground(_handle: Option<NativeWindowHandle>) -> bool {
+    true
 }
 
 #[cfg(windows)]
