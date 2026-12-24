@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { formatRecordedHotkey } from "./HotkeyRecorderPanel";
+import {
+  formatRecordedHotkey,
+  isNumLockOffNumpadEvent,
+} from "./HotkeyRecorderPanel";
 
 function createKeyEvent(
   overrides: Partial<globalThis.KeyboardEvent>,
@@ -180,6 +183,41 @@ describe("formatRecordedHotkey", () => {
         ),
       ).toBe(`Ctrl+Alt+${code}`);
     }
+  });
+
+  it("rejects numpad digit and decimal keys when NumLock is off", () => {
+    const numLockOffZero = createKeyEvent({
+      key: "Insert",
+      code: "Numpad0",
+      getModifierState: (mod: string) => mod !== "NumLock",
+    });
+    expect(isNumLockOffNumpadEvent(numLockOffZero)).toBe(true);
+    expect(formatRecordedHotkey(numLockOffZero)).toBeNull();
+
+    const numLockOffDecimal = createKeyEvent({
+      key: "Delete",
+      code: "NumpadDecimal",
+      getModifierState: () => false,
+    });
+    expect(isNumLockOffNumpadEvent(numLockOffDecimal)).toBe(true);
+    expect(formatRecordedHotkey(numLockOffDecimal)).toBeNull();
+
+    const numLockOnZero = createKeyEvent({
+      key: "0",
+      code: "Numpad0",
+      getModifierState: (mod: string) => mod === "NumLock",
+    });
+    expect(isNumLockOffNumpadEvent(numLockOnZero)).toBe(false);
+    expect(formatRecordedHotkey(numLockOnZero)).toBe("Numpad0");
+
+    // Numpad operator keys do not depend on NumLock state
+    const numpadAdd = createKeyEvent({
+      key: "+",
+      code: "NumpadAdd",
+      getModifierState: () => false,
+    });
+    expect(isNumLockOffNumpadEvent(numpadAdd)).toBe(false);
+    expect(formatRecordedHotkey(numpadAdd)).toBe("NumpadAdd");
   });
 
   it("returns null for unsupported keys", () => {

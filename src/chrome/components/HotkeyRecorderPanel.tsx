@@ -54,6 +54,37 @@ const NUMPAD_SPECIAL_CODES = new Set([
   "NumpadDecimal",
 ]);
 
+const NUMPAD_NAV_KEYS = new Set([
+  "Insert",
+  "Delete",
+  "End",
+  "ArrowDown",
+  "PageDown",
+  "ArrowLeft",
+  "Clear",
+  "ArrowRight",
+  "Home",
+  "ArrowUp",
+  "PageUp",
+]);
+
+export function isNumLockOffNumpadEvent(
+  event: globalThis.KeyboardEvent,
+): boolean {
+  const isDigitOrDecimal =
+    /^Numpad[0-9]$/.test(event.code) || event.code === "NumpadDecimal";
+  if (!isDigitOrDecimal) {
+    return false;
+  }
+  if (
+    typeof event.getModifierState === "function" &&
+    !event.getModifierState("NumLock")
+  ) {
+    return true;
+  }
+  return NUMPAD_NAV_KEYS.has(event.key);
+}
+
 export function formatRecordedHotkey(
   event: globalThis.KeyboardEvent,
 ): string | null {
@@ -63,6 +94,10 @@ export function formatRecordedHotkey(
     event.key === "Shift" ||
     event.key === "Meta"
   ) {
+    return null;
+  }
+
+  if (isNumLockOffNumpadEvent(event)) {
     return null;
   }
 

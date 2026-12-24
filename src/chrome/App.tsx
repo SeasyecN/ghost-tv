@@ -15,6 +15,7 @@ import { CompanionPanel } from "./components/CompanionPanel";
 import {
   HotkeyRecorderPanel,
   formatRecordedHotkey,
+  isNumLockOffNumpadEvent,
 } from "./components/HotkeyRecorderPanel";
 import { OverlaySettingsPanel } from "./components/OverlaySettingsPanel";
 import { TopBar } from "./components/TopBar";
@@ -54,6 +55,10 @@ export function ChromeApp() {
         event.stopPropagation();
         if (event.key === "Escape") {
           setRecordingField(null);
+          return;
+        }
+        if (isNumLockOffNumpadEvent(event)) {
+          setNotice("请先开启小键盘 NumLock 后再录制小键盘数字或小数点键。");
           return;
         }
         const combo = formatRecordedHotkey(event);
