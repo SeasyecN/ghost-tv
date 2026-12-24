@@ -105,6 +105,8 @@ pub struct GhostConfig {
     pub cursor_dodge: bool,
     pub dodge_padding_px: i32,
     pub pure_mode: bool,
+    #[serde(default = "default_true")]
+    pub memory_saver: bool,
     pub edge_snap: bool,
     pub snap_threshold_px: i32,
     pub minimize_to_tray: bool,
@@ -124,6 +126,7 @@ impl Default for GhostConfig {
             cursor_dodge: true,
             dodge_padding_px: 16,
             pure_mode: true,
+            memory_saver: true,
             edge_snap: true,
             snap_threshold_px: 20,
             minimize_to_tray: true,
@@ -268,6 +271,7 @@ mod tests {
         assert_eq!(decoded.opacity, 0.85);
         assert!(decoded.boss_pause_media);
         assert!(decoded.restore_game_focus);
+        assert!(decoded.memory_saver);
         assert_eq!(decoded.hotkeys.toggle_click_through, "Alt+Shift+G");
         assert_eq!(decoded.hotkeys.play_clipboard, "Ctrl+Alt+Shift+V");
         assert_eq!(decoded.hotkeys.cycle_corner, "Ctrl+Alt+Shift+C");
@@ -296,10 +300,12 @@ mod tests {
         let decoded: GhostConfig = serde_json::from_str(legacy_json).expect("deserialize legacy");
         assert!(!decoded.boss_pause_media);
         assert!(decoded.restore_game_focus);
+        assert!(decoded.memory_saver);
         assert_eq!(decoded.hotkeys.cycle_corner, "Ctrl+Alt+Shift+C");
 
         let mut custom = decoded;
         custom.restore_game_focus = false;
+        custom.memory_saver = false;
         custom.hotkeys.cycle_corner = " Numpad0 ".into();
         let custom = custom.sanitized();
         assert_eq!(custom.hotkeys.cycle_corner, "Numpad0");
@@ -308,6 +314,7 @@ mod tests {
         let round_tripped: GhostConfig = serde_json::from_str(&encoded).expect("round-trip");
         assert_eq!(custom, round_tripped);
         assert!(!round_tripped.restore_game_focus);
+        assert!(!round_tripped.memory_saver);
         assert_eq!(round_tripped.hotkeys.cycle_corner, "Numpad0");
     }
 }
