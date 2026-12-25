@@ -255,6 +255,11 @@ pub fn run() {
             commands::hide_window,
             commands::reset_position,
             commands::install_browser_extension,
+            commands::toggle_favorite,
+            commands::pin_favorite,
+            commands::remove_favorite,
+            commands::remove_history_item,
+            commands::clear_history,
             commands::quit_app,
         ])
         .run(tauri::generate_context!())

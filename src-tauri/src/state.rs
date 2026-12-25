@@ -1,6 +1,7 @@
 use crate::handoff::HandoffAuth;
 use crate::overlay::{OverlayControl, OverlayEngine};
 use ghost_core::config::{GhostConfig, HotkeyMap};
+use ghost_core::library::LibraryItem;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -22,6 +23,8 @@ pub(crate) const MAIN_THREAD_DISPATCH_TIMEOUT: Duration = Duration::from_millis(
 pub struct AppStateSnapshot {
     pub current_url: String,
     pub last_url: String,
+    pub history: Vec<LibraryItem>,
+    pub favorites: Vec<LibraryItem>,
     pub is_local_stage: bool,
     pub click_through: bool,
     pub restore_game_focus: bool,
@@ -199,6 +202,8 @@ impl AppState {
         AppStateSnapshot {
             current_url: rt.current_url.clone(),
             last_url: rt.config.last_url.clone(),
+            history: rt.config.history.clone(),
+            favorites: rt.config.favorites.clone(),
             is_local_stage: rt.is_local_stage,
             click_through: rt.click_through,
             restore_game_focus: rt.config.restore_game_focus,

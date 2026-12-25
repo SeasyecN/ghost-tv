@@ -12,9 +12,11 @@ use ghost_core::config::GhostConfig;
 use ghost_core::deeplink::{
     parse_deep_link, resolve_clipboard_input, should_persist_last_url, DeepLinkRequest,
 };
+use ghost_core::library::{record_history, update_item_title};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, WebviewUrl};
 use tauri_plugin_clipboard_manager::ClipboardExt;
@@ -25,6 +27,25 @@ const OAUTH_HOSTS: &[&str] = &[
     "accounts.google.com",
     "id.twitch.tv",
 ];
+
+pub(crate) fn now_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn record_config_visit(config: &mut GhostConfig, url_str: &str) -> bool {
+    let mut changed = false;
+    if should_persist_last_url(url_str) && config.last_url != url_str {
+        config.last_url = url_str.to_string();
+        changed = true;
+    }
+    if record_history(&mut config.history, url_str, None, now_unix_secs()) {
+        changed = true;
+    }
+    changed
+}
 
 pub(crate) struct InitialStage {
     pub(crate) webview_url: WebviewUrl,
@@ -48,8 +69,9 @@ pub(crate) fn resolve_initial_stage(
 
     if let Some(ext_url) = external_url {
         let url_str = ext_url.to_string();
-        config.last_url = url_str.clone();
-        let _ = config.save_to_path(config_path);
+        if record_config_visit(config, &url_str) {
+            let _ = config.save_to_path(config_path);
+        }
         let req_id = initial_deep_link
             .as_ref()
             .and_then(|r| r.request_id.as_deref());
@@ -209,10 +231,7 @@ pub(crate) fn navigate_stage_on_main(
     let should_save = {
         let mut rt = state.runtime.lock().expect("runtime lock");
         rt.current_url = url_str.clone();
-        let save = should_persist_last_url(&url_str) && rt.config.last_url != url_str;
-        if save {
-            rt.config.last_url = url_str;
-        }
+        let save = record_config_visit(&mut rt.config, &url_str);
         rt.is_local_stage = false;
         rt.drawer_open = false;
         save
@@ -285,10 +304,7 @@ pub(crate) fn apply_deep_link(
         let mut rt = state.runtime.lock().expect("runtime lock");
         rt.visible = true;
         rt.current_url = url_str.clone();
-        let save = should_persist_last_url(&url_str) && rt.config.last_url != url_str;
-        if save {
-            rt.config.last_url = url_str;
-        }
+        let save = record_config_visit(&mut rt.config, &url_str);
         rt.is_local_stage = false;
         rt.drawer_open = false;
         save
@@ -334,10 +350,7 @@ fn dispatch_cookie_handoff(
             let mut rt = state.runtime.lock().expect("runtime lock");
             rt.visible = true;
             rt.current_url = url_str.clone();
-            let save = should_persist_last_url(&url_str) && rt.config.last_url != url_str;
-            if save {
-                rt.config.last_url = url_str.clone();
-            }
+            let save = record_config_visit(&mut rt.config, &url_str);
             rt.is_local_stage = false;
             rt.drawer_open = false;
             rt.nav_gen = rt.nav_gen.wrapping_add(1);
@@ -594,8 +607,7 @@ pub(crate) fn handle_stage_page_load(
             let url_str = url.to_string();
             rt.current_url = url_str.clone();
             rt.is_local_stage = false;
-            if should_persist_last_url(&url_str) && rt.config.last_url != url_str {
-                rt.config.last_url = url_str;
+            if record_config_visit(&mut rt.config, &url_str) {
                 let _ = rt.config.save_to_path(&rt.config_path);
             }
         }
@@ -639,12 +651,14 @@ pub(crate) fn handle_stage_page_load(
 #[cfg(windows)]
 pub(crate) fn attach_stage_navigation_handlers(app: &AppHandle, stage: &tauri::Webview) {
     use webview2_com::{
-        take_pwstr, NavigationCompletedEventHandler, NavigationStartingEventHandler,
+        take_pwstr, DocumentTitleChangedEventHandler, NavigationCompletedEventHandler,
+        NavigationStartingEventHandler,
     };
     use windows::core::{BOOL, PWSTR};
 
     let app_start = app.clone();
     let app_complete = app.clone();
+    let app_title = app.clone();
     let app_filter = app.clone();
     let _ = stage.with_webview(move |platform| {
         let controller = platform.controller();
@@ -737,6 +751,44 @@ pub(crate) fn attach_stage_navigation_handlers(app: &AppHandle, stage: &tauri::W
             }));
         unsafe {
             let _ = core.add_NavigationCompleted(&complete_handler, &mut complete_token);
+        }
+
+        let mut title_token: i64 = 0;
+        let title_handler = DocumentTitleChangedEventHandler::create(Box::new(move |wv, _args| {
+            let Some(core_wv) = wv else {
+                return Ok(());
+            };
+            let mut url_ptr = PWSTR::null();
+            if unsafe { core_wv.Source(&mut url_ptr) }.is_err() {
+                return Ok(());
+            }
+            let source_url = take_pwstr(url_ptr);
+            let mut title_ptr = PWSTR::null();
+            if unsafe { core_wv.DocumentTitle(&mut title_ptr) }.is_err() {
+                return Ok(());
+            }
+            let doc_title = take_pwstr(title_ptr);
+
+            let changed = app_title.try_state::<AppState>().is_some_and(|state| {
+                let Ok(mut rt) = state.runtime.lock() else {
+                    return false;
+                };
+                let changed_title = {
+                    let cfg = &mut rt.config;
+                    update_item_title(&mut cfg.history, &mut cfg.favorites, &source_url, &doc_title)
+                };
+                if changed_title {
+                    let _ = rt.config.save_to_path(&rt.config_path);
+                }
+                changed_title
+            });
+            if changed {
+                emit_state(&app_title);
+            }
+            Ok(())
+        }));
+        unsafe {
+            let _ = core.add_DocumentTitleChanged(&title_handler, &mut title_token);
         }
     });
 }

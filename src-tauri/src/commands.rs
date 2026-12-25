@@ -2,8 +2,8 @@ use crate::extension_installer;
 use crate::handoff;
 use crate::hotkeys::HotkeyRegistry;
 use crate::navigation::{
-    eval_stage, navigate_stage_on_main, open_from_clipboard, sync_stage_memory_saver,
-    sync_stage_pure_mode,
+    eval_stage, navigate_stage_on_main, now_unix_secs, open_from_clipboard,
+    sync_stage_memory_saver, sync_stage_pure_mode,
 };
 use crate::overlay::webview_memory::set_memory_usage_low;
 use crate::state::{
@@ -14,6 +14,11 @@ use crate::window_ops::{
     apply_click_through, hide_main_window, reset_window_position, sync_dual_webview_layout,
 };
 use ghost_core::config::HotkeyMap;
+use ghost_core::library::{
+    clear_history as clear_history_items, pin_favorite as pin_favorite_item,
+    remove_favorite_item, remove_history_item as remove_history_entry,
+    toggle_favorite as toggle_favorite_item,
+};
 use tauri::{AppHandle, Manager};
 
 #[tauri::command]
@@ -213,6 +218,87 @@ pub async fn install_browser_extension(
 ) -> Result<extension_installer::ExtensionInstallResult, String> {
     let token = app.state::<AppState>().handoff_auth.token();
     extension_installer::install_browser_extension_impl(&app, &browser, &token)
+}
+
+#[tauri::command]
+pub fn toggle_favorite(
+    app: AppHandle,
+    url: String,
+    title: Option<String>,
+) -> Result<AppStateSnapshot, String> {
+    let state = app.state::<AppState>();
+    let result = {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        let history_clone = rt.config.history.clone();
+        toggle_favorite_item(
+            &mut rt.config.favorites,
+            &url,
+            title.as_deref(),
+            &history_clone,
+            now_unix_secs(),
+        )
+        .map_err(str::to_string)
+    };
+    result?;
+    state.save_config();
+    emit_state(&app);
+    Ok(state.snapshot())
+}
+
+#[tauri::command]
+pub fn pin_favorite(app: AppHandle, url: String) -> AppStateSnapshot {
+    let state = app.state::<AppState>();
+    let changed = {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        pin_favorite_item(&mut rt.config.favorites, &url)
+    };
+    if changed {
+        state.save_config();
+        emit_state(&app);
+    }
+    state.snapshot()
+}
+
+#[tauri::command]
+pub fn remove_favorite(app: AppHandle, url: String) -> AppStateSnapshot {
+    let state = app.state::<AppState>();
+    let changed = {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        remove_favorite_item(&mut rt.config.favorites, &url)
+    };
+    if changed {
+        state.save_config();
+        emit_state(&app);
+    }
+    state.snapshot()
+}
+
+#[tauri::command]
+pub fn remove_history_item(app: AppHandle, url: String) -> AppStateSnapshot {
+    let state = app.state::<AppState>();
+    let changed = {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        remove_history_entry(&mut rt.config.history, &url)
+    };
+    if changed {
+        state.save_config();
+        emit_state(&app);
+    }
+    state.snapshot()
+}
+
+#[tauri::command]
+pub fn clear_history(app: AppHandle) -> AppStateSnapshot {
+    let state = app.state::<AppState>();
+    let changed = {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        clear_history_items(&mut rt.config.history)
+    };
+    if changed {
+        state.save_config();
+        emit_state(&app);
+    }
+    state.snapshot()
 }
 
 #[tauri::command]
