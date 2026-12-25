@@ -104,7 +104,7 @@ export function resolveNavigationInput(rawInput: string): ResolvedNavigation {
     lower.startsWith("file:") ||
     lower.startsWith("vbscript:")
   ) {
-    throw new Error("Unsupported URL scheme. Please enter an HTTP(S) link.");
+    throw new Error("不支持的链接协议，请输入 http:// 或 https:// 链接。");
   }
 
   let candidate = trimmed;
@@ -123,7 +123,7 @@ export function resolveNavigationInput(rawInput: string): ResolvedNavigation {
 
   const parsed = new URL(candidate);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("Only HTTP and HTTPS links are supported.");
+    throw new Error("仅支持 HTTP 和 HTTPS 链接。");
   }
 
   const adapter = matchAdapter(parsed.toString());

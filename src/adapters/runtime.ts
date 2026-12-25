@@ -344,7 +344,7 @@ function initGhostTvBridge(): void {
       syncPureModeStyle();
       syncMemorySaver();
       if (!silent) {
-        showToast(enabled ? "Pure TV Mode: ON" : "Browse Mode: ON");
+        showToast(enabled ? "纯净小电视：已开启" : "浏览模式：已开启");
       }
       return pureModeEnabled;
     },
@@ -353,7 +353,7 @@ function initGhostTvBridge(): void {
       window.__GHOST_TV_MEMORY_SAVER__ = memorySaverEnabled;
       syncMemorySaver();
       if (!silent) {
-        showToast(memorySaverEnabled ? "Memory Saver: ON" : "Memory Saver: OFF");
+        showToast(memorySaverEnabled ? "省内存模式：已开启" : "省内存模式：已关闭");
       }
       return memorySaverEnabled;
     },
@@ -363,23 +363,23 @@ function initGhostTvBridge(): void {
     playPause() {
       const video = findPrimaryVideo();
       if (!video) {
-        showToast("No video detected");
+        showToast("未检测到视频");
         return false;
       }
       window.__GHOST_TV_BOSS_PAUSED__ = false;
       if (video.paused) {
         void video.play()?.catch?.(() => undefined);
-        showToast("Playing");
+        showToast("已继续播放");
       } else {
         video.pause();
-        showToast("Paused");
+        showToast("已暂停");
       }
       return true;
     },
     seek(deltaSeconds: number) {
       const video = findPrimaryVideo();
       if (!video) {
-        showToast("No video detected");
+        showToast("未检测到视频");
         return null;
       }
       const duration = Number.isFinite(video.duration)
@@ -391,7 +391,7 @@ function initGhostTvBridge(): void {
       );
       video.currentTime = nextTime;
       const sign = deltaSeconds >= 0 ? "+" : "";
-      showToast(`Seek ${sign}${deltaSeconds}s`);
+      showToast(`进度 ${sign}${deltaSeconds}秒`);
       return nextTime;
     },
     seekTo(seconds: number) {
@@ -418,7 +418,7 @@ function initGhostTvBridge(): void {
           video.currentTime = bounded;
           window.__GHOST_TV_PENDING_SEEK__ = null;
           seekRetryTimer = null;
-          showToast(`Resumed at ${formatSeekTimestamp(bounded)}`);
+          showToast(`已从 ${formatSeekTimestamp(bounded)} 续播`);
           return;
         }
         attempts += 1;
@@ -451,7 +451,7 @@ function initGhostTvBridge(): void {
     adjustVolume(delta: number) {
       const video = findPrimaryVideo();
       if (!video) {
-        showToast("No video detected");
+        showToast("未检测到视频");
         return null;
       }
       const next = Math.max(0, Math.min(1, video.volume + delta));
@@ -459,17 +459,17 @@ function initGhostTvBridge(): void {
       if (next > 0 && video.muted) {
         video.muted = false;
       }
-      showToast(`Volume ${Math.round(next * 100)}%`);
+      showToast(`音量 ${Math.round(next * 100)}%`);
       return next;
     },
     toggleMute() {
       const video = findPrimaryVideo();
       if (!video) {
-        showToast("No video detected");
+        showToast("未检测到视频");
         return null;
       }
       video.muted = !video.muted;
-      showToast(video.muted ? "Muted" : "Unmuted");
+      showToast(video.muted ? "已静音" : "已取消静音");
       return video.muted;
     },
     toggleDanmaku() {
@@ -479,11 +479,11 @@ function initGhostTvBridge(): void {
         const el = document.querySelector<HTMLElement>(selector);
         if (el) {
           el.click();
-          showToast("Danmaku toggled");
+          showToast("已切换弹幕");
           return true;
         }
       }
-      showToast("Danmaku switch unavailable");
+      showToast("当前页面无弹幕开关");
       return false;
     },
     showToast,

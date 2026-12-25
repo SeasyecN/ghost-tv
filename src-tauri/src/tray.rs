@@ -5,14 +5,14 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
 pub(crate) fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
-    let toggle_show = MenuItemBuilder::with_id("toggle_show", "Show / Hide GhostTV").build(app)?;
+    let toggle_show = MenuItemBuilder::with_id("toggle_show", "显示 / 隐藏 GhostTV").build(app)?;
     let toggle_ghost =
-        MenuItemBuilder::with_id("toggle_ghost", "Toggle Ghost Click-Through").build(app)?;
-    let toggle_pure = MenuItemBuilder::with_id("toggle_pure", "Toggle Pure TV Mode").build(app)?;
+        MenuItemBuilder::with_id("toggle_ghost", "切换鼠标穿透锁定").build(app)?;
+    let toggle_pure = MenuItemBuilder::with_id("toggle_pure", "切换纯净小电视模式").build(app)?;
     let cycle_corner =
-        MenuItemBuilder::with_id("cycle_corner", "Cycle Corner Position").build(app)?;
-    let reset_pos = MenuItemBuilder::with_id("reset_pos", "Reset Window Position").build(app)?;
-    let quit = MenuItemBuilder::with_id("quit", "Quit GhostTV").build(app)?;
+        MenuItemBuilder::with_id("cycle_corner", "切换四角位置").build(app)?;
+    let reset_pos = MenuItemBuilder::with_id("reset_pos", "重置窗口位置与尺寸").build(app)?;
+    let quit = MenuItemBuilder::with_id("quit", "退出 GhostTV").build(app)?;
 
     let menu = MenuBuilder::new(app)
         .items(&[
@@ -27,7 +27,7 @@ pub(crate) fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
         .build()?;
 
     let mut tray_builder = TrayIconBuilder::with_id("ghost-tv-tray")
-        .tooltip("GhostTV — Floating Mini-TV")
+        .tooltip("GhostTV — 悬浮小电视")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "toggle_show" => toggle_boss_visibility(app),

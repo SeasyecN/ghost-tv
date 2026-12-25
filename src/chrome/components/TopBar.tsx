@@ -49,9 +49,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
       onStateChange(next);
       setEditingUrl(false);
     } catch (err) {
-      onNotice(
-        err instanceof Error ? err.message : "Unable to open this address.",
-      );
+      onNotice(err instanceof Error ? err.message : "无法打开该地址。");
     }
   }
 

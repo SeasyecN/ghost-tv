@@ -191,7 +191,7 @@ pub fn stage_media_action(app: AppHandle, action: String) -> Result<(), String> 
         ),
         "reload" => eval_stage(&app, "window.location.reload();"),
         "back" => eval_stage(&app, "window.history.back();"),
-        _ => return Err("Unsupported playback action.".into()),
+        _ => return Err("不支持的播放控制操作。".into()),
     }
     Ok(())
 }

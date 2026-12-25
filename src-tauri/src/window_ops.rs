@@ -148,12 +148,12 @@ pub(crate) fn apply_click_through(app: &AppHandle, enabled: bool, show_toast_if_
     if show_toast_if_changed && changed {
         if enabled {
             if unlock_combo.trim().is_empty() {
-                show_stage_toast(app, "Ghost Locked (use tray menu to unlock)");
+                show_stage_toast(app, "已锁定穿透（可在托盘菜单解锁）");
             } else {
-                show_stage_toast(app, &format!("Ghost Locked ({unlock_combo} to unlock)"));
+                show_stage_toast(app, &format!("已锁定穿透（按 {unlock_combo} 解锁）"));
             }
         } else {
-            show_stage_toast(app, "Interactive Mode");
+            show_stage_toast(app, "已切回交互模式");
         }
     }
 }
@@ -305,7 +305,7 @@ pub(crate) fn adjust_opacity(app: &AppHandle, delta: f64) {
     emit_state(app);
     show_stage_toast(
         app,
-        &format!("Opacity {}%", (next_opacity * 100.0).round() as i32),
+        &format!("透明度 {}%", (next_opacity * 100.0).round() as i32),
     );
 }
 

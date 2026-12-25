@@ -174,7 +174,7 @@ pub(crate) fn navigate_stage_on_main(
         if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
             stage
                 .navigate(target)
-                .map_err(|_| "Could not load the GhostTV home screen.".to_string())?;
+                .map_err(|_| "无法加载 GhostTV 首页。".to_string())?;
         }
         {
             let mut rt = state.runtime.lock().expect("runtime lock");
@@ -188,9 +188,9 @@ pub(crate) fn navigate_stage_on_main(
     }
 
     let parsed = Url::parse(trimmed)
-        .map_err(|_| "Please enter a valid http:// or https:// address.".to_string())?;
+        .map_err(|_| "请输入有效的 http:// 或 https:// 地址。".to_string())?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
-        return Err("Only HTTP and HTTPS video links are supported.".into());
+        return Err("仅支持 HTTP 和 HTTPS 视频链接。".into());
     }
 
     {
@@ -202,7 +202,7 @@ pub(crate) fn navigate_stage_on_main(
     if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
         stage
             .navigate(parsed.clone())
-            .map_err(|_| "Failed to open this video page.".to_string())?;
+            .map_err(|_| "打开该视频页面失败。".to_string())?;
     }
 
     let url_str = parsed.to_string();
@@ -233,9 +233,9 @@ pub(crate) fn apply_deep_link(
     dedup_deeplink: bool,
 ) -> Result<AppStateSnapshot, String> {
     let parsed = Url::parse(&req.url)
-        .map_err(|_| "Please enter a valid http:// or https:// address.".to_string())?;
+        .map_err(|_| "请输入有效的 http:// 或 https:// 地址。".to_string())?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
-        return Err("Only HTTP and HTTPS video links are supported.".into());
+        return Err("仅支持 HTTP 和 HTTPS 视频链接。".into());
     }
 
     let state = app.state::<AppState>();
@@ -277,7 +277,7 @@ pub(crate) fn apply_deep_link(
                     rt.pending_seek = None;
                 }
             }
-            return Err("Failed to open this video page.".to_string());
+            return Err("打开该视频页面失败。".to_string());
         }
     }
 
@@ -392,7 +392,7 @@ fn dispatch_cookie_handoff(
         Ok(Err(err)) => return Err(err),
         Err(_) => {
             cancelled.store(true, Ordering::Release);
-            return Err("Timed out waiting for WebView2 handoff.".to_string());
+            return Err("等待 WebView2 接力响应超时。".to_string());
         }
     };
 
@@ -409,9 +409,9 @@ pub(crate) fn apply_handoff(
     handoff: ghost_core::session::ValidatedHandoff,
 ) -> Result<handoff::HandoffOutcome, String> {
     let parsed = Url::parse(&handoff.url)
-        .map_err(|_| "Please enter a valid http:// or https:// address.".to_string())?;
+        .map_err(|_| "请输入有效的 http:// 或 https:// 地址。".to_string())?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
-        return Err("Only HTTP and HTTPS video links are supported.".into());
+        return Err("仅支持 HTTP 和 HTTPS 视频链接。".into());
     }
 
     let has_cookies = !handoff.cookies.is_empty();
@@ -455,7 +455,7 @@ pub(crate) fn apply_handoff(
         let res = apply_deep_link(&handle, req, None, false).map(|_| ());
         let _ = tx.send(res);
     })
-    .map_err(|_| "Failed to dispatch handoff.".to_string())?;
+    .map_err(|_| "接力请求分发失败。".to_string())?;
 
     match rx.recv_timeout(MAIN_THREAD_DISPATCH_TIMEOUT) {
         Ok(Ok(())) => Ok(handoff::HandoffOutcome {
@@ -467,7 +467,7 @@ pub(crate) fn apply_handoff(
         Ok(Err(err)) => Err(err),
         Err(_) => {
             cancelled.store(true, Ordering::Release);
-            Err("Timed out waiting for handoff.".to_string())
+            Err("等待接力响应超时。".to_string())
         }
     }
 }
@@ -485,9 +485,9 @@ pub(crate) fn open_from_clipboard(app: &AppHandle) -> Result<AppStateSnapshot, S
     });
 
     match request {
-        Some(req) => apply_deep_link(app, req, Some("Opening from clipboard"), true),
+        Some(req) => apply_deep_link(app, req, Some("正在打开剪贴板链接"), true),
         None => {
-            show_stage_toast(app, "No video link in clipboard");
+            show_stage_toast(app, "剪贴板未检测到视频链接");
             Err(
                 "剪贴板中未检测到可播放的视频链接，请先复制 B站 / YouTube / Twitch 链接或 BV 号。"
                     .into(),
