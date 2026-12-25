@@ -1,3 +1,5 @@
+import type { AppLocale } from "./i18n";
+
 export interface HotkeyMap {
   toggleClickThrough: string;
   bossKey: string;
@@ -30,6 +32,7 @@ export interface AppStateSnapshot {
   clickThrough: boolean;
   rememberClickThrough: boolean;
   autostart: boolean;
+  locale: AppLocale;
   pureMode: boolean;
   memorySaver: boolean;
   cursorDodge: boolean;
@@ -68,6 +71,7 @@ export interface SettingsPatch {
   cursorDodge?: boolean;
   restoreGameFocus?: boolean;
   rememberClickThrough?: boolean;
+  locale?: AppLocale;
   pureMode?: boolean;
   memorySaver?: boolean;
   edgeSnap?: boolean;
@@ -118,6 +122,7 @@ export const DEFAULT_APP_STATE: AppStateSnapshot = {
   clickThrough: false,
   rememberClickThrough: false,
   autostart: false,
+  locale: "zh-CN",
   pureMode: true,
   memorySaver: true,
   cursorDodge: true,

@@ -16,6 +16,7 @@ import {
   Upload,
 } from "lucide-react";
 import { SITE_ADAPTERS, resolveNavigationInput } from "../adapters/registry";
+import { getMessages } from "../shared/i18n";
 import { LibraryPanel } from "../shared/LibraryPanel";
 import {
   fetchAppState,
@@ -47,12 +48,6 @@ interface LocalMedia {
 
 const PRIMARY_SITE_IDS = new Set(["bilibili", "youtube", "twitch"]);
 
-const SITE_DESCRIPTIONS: Record<string, string> = {
-  bilibili: "保留原画与原生弹幕 · 支持视频/番剧/直播",
-  youtube: "自动纯净满窗 · 支持长视频与直播",
-  twitch: "隐藏侧栏聊天 · 极简游戏直播小窗",
-};
-
 export function PlayerApp() {
   const [state, setState] = useState<AppStateSnapshot>(DEFAULT_APP_STATE);
   const [input, setInput] = useState("");
@@ -69,6 +64,12 @@ export function PlayerApp() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const lastSavedAtRef = useRef<number>(0);
   const appliedResumeKeyRef = useRef<string | null>(null);
+  const t = getMessages(state.locale);
+  const siteDescriptions: Record<string, string> = {
+    bilibili: t.siteDescBilibili,
+    youtube: t.siteDescYoutube,
+    twitch: t.siteDescTwitch,
+  };
 
   useEffect(() => {
     let active = true;
@@ -122,7 +123,7 @@ export function PlayerApp() {
     }
     if (Number.isFinite(video.duration) && savedTime < video.duration - 3) {
       video.currentTime = savedTime;
-      setResumeHint(`已续播 ${formatResumeTime(savedTime)}`);
+      setResumeHint(`${t.resumePrefix} ${formatResumeTime(savedTime)}`);
       window.setTimeout(() => setResumeHint(null), 2600);
     }
   }
@@ -167,9 +168,7 @@ export function PlayerApp() {
       }
       await navigateStage(resolved.url);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "请输入有效的 http/https 链接。",
-      );
+      setError(err instanceof Error ? err.message : t.invalidUrlFallback);
     }
   }
 
@@ -179,7 +178,7 @@ export function PlayerApp() {
       const next = await playFromClipboard();
       setState(next);
     } catch (err) {
-      setError(formatClipboardError(err));
+      setError(formatClipboardError(err, state.locale));
     }
   }
 
@@ -191,7 +190,7 @@ export function PlayerApp() {
       const result = await installBrowserExtension(browser);
       setExtensionStatus(result.message);
     } catch (err) {
-      setError(formatExtensionInstallError(err));
+      setError(formatExtensionInstallError(err, state.locale));
     } finally {
       setInstallingBrowser(null);
     }
@@ -237,7 +236,7 @@ export function PlayerApp() {
               }}
             >
               <ArrowLeft size={13} />
-              返回
+              {t.back}
             </button>
             <span className="local-filename" title={localMedia.name}>
               {resumeHint ? `${localMedia.name} · ${resumeHint}` : localMedia.name}
@@ -289,21 +288,19 @@ export function PlayerApp() {
             <Ghost size={19} />
           </div>
           <div>
-            <h1 className="hero-title">GhostTV 小电视</h1>
-            <p className="hero-sub">
-              游戏无边框悬浮 · 鼠标穿透 · 光标靠近自动虚化躲避
-            </p>
+            <h1 className="hero-title">{t.playerTitle}</h1>
+            <p className="hero-sub">{t.playerSub}</p>
           </div>
         </div>
         <div className="hero-actions">
           <button
             type="button"
             className="clipboard-btn"
-            title={`读取剪贴板中的视频链接并立即播放 (${state.hotkeys.playClipboard})`}
+            title={`${t.playClipboardTitlePrefix} (${state.hotkeys.playClipboard})`}
             onClick={() => void handlePlayClipboard()}
           >
             <ClipboardPaste size={12} />
-            一键播剪贴板
+            {t.playClipboardBtn}
           </button>
           {canResume && (
             <button
@@ -312,7 +309,7 @@ export function PlayerApp() {
               onClick={() => void navigateStage(state.lastUrl)}
             >
               <Play size={12} />
-              继续上次
+              {t.resumeLastBtn}
             </button>
           )}
         </div>
@@ -323,17 +320,15 @@ export function PlayerApp() {
           className="stage-url-input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="粘贴视频/直播/Jellyfin/Plex 链接、BV号或搜索词..."
+          placeholder={t.playerPlaceholder}
         />
         <button type="submit" className="stage-url-submit">
-          播放
+          {t.playBtn}
         </button>
       </form>
       {error && <div className="stage-error">{error}</div>}
       {state.handoffPortConflict && (
-        <div className="stage-error">
-          本地直连端口 17892 已被其他程序占用，已暂停直连接收 Cookie（不影响剪贴板热键与 ghosttv:// 播放）。
-        </div>
+        <div className="stage-error">{t.portConflictWarning}</div>
       )}
 
       <div className="quick-grid">
@@ -353,7 +348,7 @@ export function PlayerApp() {
             <div className="site-card-info">
               <div className="site-card-name">{adapter.name}</div>
               <div className="site-card-desc">
-                {SITE_DESCRIPTIONS[adapter.id] ?? "自动适配纯视频悬浮"}
+                {siteDescriptions[adapter.id] ?? t.siteDescDefault}
               </div>
             </div>
           </button>
@@ -368,17 +363,15 @@ export function PlayerApp() {
             <Film size={16} />
           </div>
           <div className="site-card-info">
-            <div className="site-card-name">本地视频</div>
-            <div className="site-card-desc">
-              点击选择或直接拖入 MP4 / WebM / MKV
-            </div>
+            <div className="site-card-name">{t.localVideoTitle}</div>
+            <div className="site-card-desc">{t.localVideoDesc}</div>
           </div>
         </button>
       </div>
 
       {(extraAdapters.length > 0 || selfHostedAdapters.length > 0) && (
         <div className="extra-sites-strip">
-          <span className="extra-sites-label">更多站点</span>
+          <span className="extra-sites-label">{t.extraSitesLabel}</span>
           {extraAdapters.map((adapter) => (
             <button
               type="button"
@@ -397,13 +390,14 @@ export function PlayerApp() {
             <span
               key={adapter.id}
               className="extra-site-pill muted"
-              title={`请在上方地址栏直接输入自建 ${adapter.name} 服务地址`}
+              title={`${t.selfHostedTitlePrefix}${adapter.name}${t.selfHostedTitleSuffix}`}
             >
               <span
                 className="extra-site-dot"
                 style={{ backgroundColor: adapter.accentColor }}
               />
-              {adapter.name}（地址栏输入）
+              {adapter.name}
+              {t.selfHostedSuffix}
             </span>
           ))}
         </div>
@@ -419,11 +413,10 @@ export function PlayerApp() {
         <div className="companion-copy">
           <span className="companion-title">
             <Puzzle size={13} />
-            内置浏览器插件 · 一键摸鱼免弹窗直连
+            {t.companionBarTitle}
           </span>
           <span className="companion-sub">
-            {extensionStatus ??
-              "自动复制目录并拉起扩展页：开启「开发人员模式」→「加载解压缩的扩展」→ Ctrl+V 回车"}
+            {extensionStatus ?? t.companionBarSub}
           </span>
         </div>
         <div className="companion-actions">
@@ -433,7 +426,7 @@ export function PlayerApp() {
             disabled={installingBrowser !== null}
             onClick={() => void handleInstallExtension("edge")}
           >
-            {installingBrowser === "edge" ? "准备中..." : "一键安装 Edge 插件"}
+            {installingBrowser === "edge" ? t.preparing : t.installEdgeBtn}
           </button>
           <button
             type="button"
@@ -441,38 +434,46 @@ export function PlayerApp() {
             disabled={installingBrowser !== null}
             onClick={() => void handleInstallExtension("chrome")}
           >
-            {installingBrowser === "chrome" ? "准备中..." : "Chrome"}
+            {installingBrowser === "chrome" ? t.preparing : t.chromeBtn}
           </button>
         </div>
       </div>
 
       <div className="hotkey-strip">
         <span className="hotkey-pill">
-          <kbd>{state.hotkeys.toggleClickThrough || "已禁用"}</kbd> 穿透锁定
+          <kbd>{state.hotkeys.toggleClickThrough || t.disabledLabel}</kbd>{" "}
+          {t.hotkeyStripLabels.toggleClickThrough}
         </span>
         <span className="hotkey-pill">
-          <kbd>{state.hotkeys.bossKey || "已禁用"}</kbd> 老板键
+          <kbd>{state.hotkeys.bossKey || t.disabledLabel}</kbd>{" "}
+          {t.hotkeyStripLabels.bossKey}
         </span>
         <span className="hotkey-pill">
-          <kbd>{state.hotkeys.cycleCorner || "已禁用"}</kbd> 四角瞬移
+          <kbd>{state.hotkeys.cycleCorner || t.disabledLabel}</kbd>{" "}
+          {t.hotkeyStripLabels.cycleCorner}
         </span>
         <span className="hotkey-pill">
-          <kbd>{state.hotkeys.playClipboard || "已禁用"}</kbd> 播剪贴板
+          <kbd>{state.hotkeys.playClipboard || t.disabledLabel}</kbd>{" "}
+          {t.hotkeyStripLabels.playClipboard}
         </span>
         <span className="hotkey-pill">
-          <kbd>{state.hotkeys.playPause || "已禁用"}</kbd> 播放/暂停
+          <kbd>{state.hotkeys.playPause || t.disabledLabel}</kbd>{" "}
+          {t.hotkeyStripLabels.playPause}
         </span>
         <span className="hotkey-pill">
-          <kbd>{state.hotkeys.togglePureMode || "已禁用"}</kbd> 纯净模式
+          <kbd>{state.hotkeys.togglePureMode || t.disabledLabel}</kbd>{" "}
+          {t.hotkeyStripLabels.togglePureMode}
         </span>
         <span className="hotkey-pill">
-          <kbd>{state.hotkeys.toggleDanmaku || "已禁用"}</kbd> 弹幕开关
+          <kbd>{state.hotkeys.toggleDanmaku || t.disabledLabel}</kbd>{" "}
+          {t.hotkeyStripLabels.toggleDanmaku}
         </span>
         <span className="hotkey-pill">
-          <kbd>{state.hotkeys.toggleMute || "已禁用"}</kbd> 静音切换
+          <kbd>{state.hotkeys.toggleMute || t.disabledLabel}</kbd>{" "}
+          {t.hotkeyStripLabels.toggleMute}
         </span>
         <span className="hotkey-pill">
-          <Upload size={11} /> 支持直接拖入本地视频
+          <Upload size={11} /> {t.hotkeyStripDrag}
         </span>
       </div>
     </div>

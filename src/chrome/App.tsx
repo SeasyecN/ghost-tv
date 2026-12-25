@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
+import { getMessages } from "../shared/i18n";
 import {
   fetchAppState,
   setDrawerOpen,
@@ -28,6 +29,7 @@ export function ChromeApp() {
   const [recordingField, setRecordingField] = useState<HotkeyField | null>(
     null,
   );
+  const t = getMessages(state.locale);
 
   useEffect(() => {
     let active = true;
@@ -59,7 +61,7 @@ export function ChromeApp() {
           return;
         }
         if (isNumLockOffNumpadEvent(event)) {
-          setNotice("请先开启小键盘 NumLock 后再录制小键盘数字或小数点键。");
+          setNotice(t.numLockOffNotice);
           return;
         }
         const combo = formatRecordedHotkey(event);
@@ -74,7 +76,7 @@ export function ChromeApp() {
           [targetField]: combo,
         })
           .then(setState)
-          .catch(() => setNotice("保存快捷键失败，请稍后重试。"));
+          .catch(() => setNotice(t.saveHotkeyFailed));
         return;
       }
       if (event.key === "Escape" && state.drawerOpen) {
@@ -83,7 +85,7 @@ export function ChromeApp() {
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [recordingField, state.drawerOpen, state.hotkeys]);
+  }, [recordingField, state.drawerOpen, state.hotkeys, t]);
 
   return (
     <div className="chrome-shell">
@@ -95,10 +97,10 @@ export function ChromeApp() {
         <main className="drawer">
           <div className="drawer-header">
             <h1 className="drawer-title">
-              GhostTV 控制中心
+              {t.drawerTitle}
               <span className="anticheat-badge">
                 <ShieldCheck size={12} />
-                零注入 · 防作弊安全
+                {t.anticheatBadge}
               </span>
             </h1>
             <button
@@ -106,7 +108,7 @@ export function ChromeApp() {
               className="secondary-btn"
               onClick={() => void setDrawerOpen(false).then(setState)}
             >
-              返回画面 (Esc)
+              {t.closeDrawer}
             </button>
           </div>
 
@@ -117,6 +119,7 @@ export function ChromeApp() {
               onNotice={setNotice}
             />
             <HotkeyRecorderPanel
+              locale={state.locale}
               hotkeys={state.hotkeys}
               hotkeyWarnings={state.hotkeyWarnings}
               recordingField={recordingField}

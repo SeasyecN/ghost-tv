@@ -438,6 +438,13 @@ input[type="range"] {
   gap: 6px;
 }
 
+.locale-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
 .adapter-pill {
   padding: 4px 8px;
   border-radius: 7px;

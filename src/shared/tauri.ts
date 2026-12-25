@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getMessages, type AppLocale } from "./i18n";
 import {
   DEFAULT_APP_STATE,
   DEFAULT_HOTKEYS,
@@ -49,7 +50,10 @@ const INTERNAL_ERROR_PATTERN =
   /panic|hresult|0x[0-9a-f]+|stack backtrace|src-tauri|::|[a-z]:\\|\/home\/|\/users\//i;
 const HAS_CJK_PATTERN = /[\u4e00-\u9fff]/;
 
-export function formatClipboardError(err: unknown): string {
+export function formatClipboardError(
+  err: unknown,
+  locale: AppLocale = "zh-CN",
+): string {
   const raw =
     typeof err === "string"
       ? err.trim()
@@ -57,10 +61,14 @@ export function formatClipboardError(err: unknown): string {
         ? err.message.trim()
         : "";
 
-  if (raw && HAS_CJK_PATTERN.test(raw) && !INTERNAL_ERROR_PATTERN.test(raw)) {
+  if (
+    raw &&
+    !INTERNAL_ERROR_PATTERN.test(raw) &&
+    (locale === "en-US" || HAS_CJK_PATTERN.test(raw))
+  ) {
     return raw;
   }
-  return "剪贴板中未检测到可播放的视频链接，请先复制视频/直播/自建媒体站链接或 BV 号。";
+  return getMessages(locale).clipboardFallbackError;
 }
 
 export async function setClickThrough(
@@ -144,7 +152,10 @@ export async function installBrowserExtension(
   });
 }
 
-export function formatExtensionInstallError(err: unknown): string {
+export function formatExtensionInstallError(
+  err: unknown,
+  locale: AppLocale = "zh-CN",
+): string {
   const raw =
     typeof err === "string"
       ? err.trim()
@@ -152,10 +163,14 @@ export function formatExtensionInstallError(err: unknown): string {
         ? err.message.trim()
         : "";
 
-  if (raw && HAS_CJK_PATTERN.test(raw) && !INTERNAL_ERROR_PATTERN.test(raw)) {
+  if (
+    raw &&
+    !INTERNAL_ERROR_PATTERN.test(raw) &&
+    (locale === "en-US" || HAS_CJK_PATTERN.test(raw))
+  ) {
     return raw;
   }
-  return "准备浏览器插件文件失败，请稍后重试。";
+  return getMessages(locale).extensionInstallFallbackError;
 }
 
 export async function triggerStageAction(

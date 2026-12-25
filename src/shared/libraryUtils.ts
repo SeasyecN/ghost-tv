@@ -1,3 +1,4 @@
+import { getMessages, type AppLocale } from "./i18n";
 import type { LibraryItem } from "./types";
 
 const VOLATILE_QUERY_PARAMS = new Set([
@@ -61,22 +62,24 @@ export function isFavoriteUrl(
 export function formatRelativeTime(
   updatedAtSec: number,
   nowSec: number = Math.floor(Date.now() / 1000),
+  locale: AppLocale = "zh-CN",
 ): string {
   if (!Number.isFinite(updatedAtSec) || updatedAtSec <= 0) {
     return "";
   }
+  const t = getMessages(locale);
   const diff = Math.max(0, nowSec - Math.floor(updatedAtSec));
   if (diff < 60) {
-    return "刚刚";
+    return t.relativeJustNow;
   }
   if (diff < 3600) {
-    return `${Math.floor(diff / 60)} 分钟前`;
+    return t.relativeMinutesAgo(Math.floor(diff / 60));
   }
   if (diff < 86_400) {
-    return `${Math.floor(diff / 3600)} 小时前`;
+    return t.relativeHoursAgo(Math.floor(diff / 3600));
   }
   if (diff < 86_400 * 30) {
-    return `${Math.floor(diff / 86_400)} 天前`;
+    return t.relativeDaysAgo(Math.floor(diff / 86_400));
   }
   const date = new Date(updatedAtSec * 1000);
   const month = String(date.getMonth() + 1).padStart(2, "0");

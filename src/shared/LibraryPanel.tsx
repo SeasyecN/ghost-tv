@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Clock, Pin, Star, Trash2, X } from "lucide-react";
 import { matchAdapter } from "../adapters/registry";
+import { getMessages } from "./i18n";
 import { formatRelativeTime, isFavoriteUrl } from "./libraryUtils";
 import {
   clearHistory,
@@ -32,6 +33,7 @@ export function LibraryPanel({
       : "history",
   );
   const [confirmClear, setConfirmClear] = useState(false);
+  const t = getMessages(state.locale);
 
   useEffect(() => {
     if (!confirmClear) {
@@ -60,7 +62,7 @@ export function LibraryPanel({
       const next = await clearHistory();
       onStateChange(next);
     } catch (err) {
-      reportError(err, "清空观看历史失败，请稍后重试。");
+      reportError(err, t.clearHistoryFailed);
     }
   }
 
@@ -77,7 +79,7 @@ export function LibraryPanel({
             }}
           >
             <Clock size={11} />
-            最近观看 ({state.history.length})
+            {t.historyTab} ({state.history.length})
           </button>
           <button
             type="button"
@@ -88,7 +90,7 @@ export function LibraryPanel({
             }}
           >
             <Star size={11} />
-            快捷收藏 ({state.favorites.length})
+            {t.favoritesTab} ({state.favorites.length})
           </button>
         </div>
 
@@ -99,16 +101,14 @@ export function LibraryPanel({
             onClick={() => void handleClearHistory()}
           >
             <Trash2 size={11} />
-            {confirmClear ? "再次点击确认清空" : "清空历史"}
+            {confirmClear ? t.confirmClearBtn : t.clearHistoryBtn}
           </button>
         )}
       </div>
 
       {items.length === 0 ? (
         <div className="library-empty">
-          {activeTab === "history"
-            ? "暂无观看记录，打开任意视频、直播或自建媒体站页面后会自动记录。"
-            : "暂无收藏，观看视频时点击顶栏星标或历史记录旁的星标即可收藏。"}
+          {activeTab === "history" ? t.emptyHistory : t.emptyFavorites}
         </div>
       ) : (
         <div className="library-list">
@@ -116,7 +116,11 @@ export function LibraryPanel({
             const adapter = matchAdapter(item.url);
             const favorited = isFavoriteUrl(state.favorites, item.url);
             const isPinnedTop = activeTab === "favorites" && idx === 0;
-            const timeLabel = formatRelativeTime(item.updatedAt);
+            const timeLabel = formatRelativeTime(
+              item.updatedAt,
+              undefined,
+              state.locale,
+            );
 
             return (
               <div className="library-row" key={`${activeTab}:${item.url}`}>
@@ -127,7 +131,7 @@ export function LibraryPanel({
                   onClick={() =>
                     void navigateStage(item.url)
                       .then(onStateChange)
-                      .catch((err) => reportError(err, "打开视频页面失败。"))
+                      .catch((err) => reportError(err, t.openPageFailed))
                   }
                 >
                   <span
@@ -143,12 +147,12 @@ export function LibraryPanel({
                     <button
                       type="button"
                       className={`library-icon-btn ${isPinnedTop ? "pinned" : ""}`}
-                      title={isPinnedTop ? "已置顶" : "置顶到最前"}
+                      title={isPinnedTop ? t.pinnedTitle : t.pinTitle}
                       disabled={isPinnedTop}
                       onClick={() =>
                         void pinFavorite(item.url)
                           .then(onStateChange)
-                          .catch((err) => reportError(err, "置顶收藏失败。"))
+                          .catch((err) => reportError(err, t.pinFailed))
                       }
                     >
                       <Pin size={11} />
@@ -157,11 +161,13 @@ export function LibraryPanel({
                     <button
                       type="button"
                       className={`library-icon-btn ${favorited ? "fav-active" : ""}`}
-                      title={favorited ? "取消收藏" : "加入快捷收藏"}
+                      title={favorited ? t.unfavoriteTitle : t.addFavoriteTitle}
                       onClick={() =>
                         void toggleFavorite(item.url, item.title)
                           .then(onStateChange)
-                          .catch((err) => reportError(err, "更新收藏失败。"))
+                          .catch((err) =>
+                            reportError(err, t.favoriteUpdateFailed),
+                          )
                       }
                     >
                       <Star
@@ -174,14 +180,18 @@ export function LibraryPanel({
                   <button
                     type="button"
                     className="library-icon-btn danger"
-                    title={activeTab === "favorites" ? "移除收藏" : "删除该条记录"}
+                    title={
+                      activeTab === "favorites"
+                        ? t.removeFavoriteTitle
+                        : t.removeHistoryTitle
+                    }
                     onClick={() =>
                       void (activeTab === "favorites"
                         ? removeFavorite(item.url)
                         : removeHistoryItem(item.url)
                       )
                         .then(onStateChange)
-                        .catch((err) => reportError(err, "移除记录失败。"))
+                        .catch((err) => reportError(err, t.removeItemFailed))
                     }
                   >
                     <X size={11} />

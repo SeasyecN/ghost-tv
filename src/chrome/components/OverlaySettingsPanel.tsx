@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
+import { getMessages, type AppLocale } from "../../shared/i18n";
 import {
   fetchMonitors,
   moveToMonitor,
@@ -14,6 +15,11 @@ interface OverlaySettingsPanelProps {
   onNotice?: (message: string | null) => void;
 }
 
+const LOCALE_OPTIONS: ReadonlyArray<{ value: AppLocale; label: string }> = [
+  { value: "zh-CN", label: "中文" },
+  { value: "en-US", label: "English" },
+];
+
 export function OverlaySettingsPanel({
   state,
   onStateChange,
@@ -21,6 +27,7 @@ export function OverlaySettingsPanel({
 }: OverlaySettingsPanelProps) {
   const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
   const [movingMonitor, setMovingMonitor] = useState<number | null>(null);
+  const t = getMessages(state.locale);
 
   useEffect(() => {
     let active = true;
@@ -38,13 +45,13 @@ export function OverlaySettingsPanel({
     return () => {
       active = false;
     };
-  }, []);
+  }, [state.locale]);
 
   function refreshMonitors() {
     onNotice?.(null);
     void fetchMonitors()
       .then(setMonitors)
-      .catch(() => onNotice?.("获取显示器列表失败，请稍后重试。"));
+      .catch(() => onNotice?.(t.listMonitorsFailed));
   }
 
   function handleMoveMonitor(index: number) {
@@ -58,18 +65,48 @@ export function OverlaySettingsPanel({
             ? err
             : err instanceof Error
               ? err.message
-              : "移动窗口到目标显示器失败。",
+              : t.moveMonitorFailed,
         );
       })
       .finally(() => setMovingMonitor(null));
   }
+
   return (
     <section className="panel">
-      <div className="panel-heading">悬浮与幽灵躲避</div>
+      <div className="panel-heading">{t.overlaySection}</div>
+
+      <div className="control-row">
+        <div className="control-label">
+          <span>{t.languageLabel}</span>
+          <span className="control-sub">{t.languageSub}</span>
+        </div>
+        <div
+          className="locale-switch"
+          role="group"
+          aria-label={t.languageLabel}
+        >
+          {LOCALE_OPTIONS.map((option) => (
+            <button
+              type="button"
+              key={option.value}
+              className={`adapter-pill ${state.locale === option.value ? "active" : ""}`}
+              onClick={() => {
+                if (state.locale !== option.value) {
+                  void updateSettings({ locale: option.value }).then(
+                    onStateChange,
+                  );
+                }
+              }}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="slider-row">
         <div className="slider-top">
-          <span>窗口透明度</span>
+          <span>{t.windowOpacity}</span>
           <span className="slider-val">{Math.round(state.opacity * 100)}%</span>
         </div>
         <input
@@ -88,12 +125,12 @@ export function OverlaySettingsPanel({
 
       <div className="control-row">
         <div className="control-label">
-          <span>光标靠近自动虚化躲避</span>
-          <span className="control-sub">穿透模式下鼠标移入画面自动变极淡</span>
+          <span>{t.cursorDodgeLabel}</span>
+          <span className="control-sub">{t.cursorDodgeSub}</span>
         </div>
         <button
           type="button"
-          aria-label="切换光标自动躲避"
+          aria-label={t.cursorDodgeAria}
           className={`switch ${state.cursorDodge ? "on" : ""}`}
           onClick={() =>
             void updateSettings({
@@ -105,7 +142,7 @@ export function OverlaySettingsPanel({
 
       <div className="slider-row">
         <div className="slider-top">
-          <span>躲避时透明底限</span>
+          <span>{t.dodgeOpacityLabel}</span>
           <span className="slider-val">
             {Math.round(state.dodgeOpacity * 100)}%
           </span>
@@ -126,14 +163,12 @@ export function OverlaySettingsPanel({
 
       <div className="control-row">
         <div className="control-label">
-          <span>解锁唤出鼠标，重锁回游戏</span>
-          <span className="control-sub">
-            FPS/3D 锁视角下，解锁穿透自动切出鼠标，重新锁定免 Alt+Tab 回到游戏
-          </span>
+          <span>{t.restoreFocusLabel}</span>
+          <span className="control-sub">{t.restoreFocusSub}</span>
         </div>
         <button
           type="button"
-          aria-label="切换解锁唤出鼠标与重锁回游戏"
+          aria-label={t.restoreFocusAria}
           className={`switch ${state.restoreGameFocus ? "on" : ""}`}
           onClick={() =>
             void updateSettings({
@@ -145,12 +180,12 @@ export function OverlaySettingsPanel({
 
       <div className="control-row">
         <div className="control-label">
-          <span>纯净小电视模式</span>
-          <span className="control-sub">自动隐藏侧边栏与评论区，保留原生弹幕</span>
+          <span>{t.pureModeLabel}</span>
+          <span className="control-sub">{t.pureModeSub}</span>
         </div>
         <button
           type="button"
-          aria-label="切换纯净模式"
+          aria-label={t.pureModeAria}
           className={`switch ${state.pureMode ? "on" : ""}`}
           onClick={() =>
             void updateSettings({ pureMode: !state.pureMode }).then(
@@ -162,14 +197,12 @@ export function OverlaySettingsPanel({
 
       <div className="control-row">
         <div className="control-label">
-          <span>游戏省内存模式</span>
-          <span className="control-sub">
-            纯净模式下拦截隐藏推荐图与上报、开启低内存目标，小窗优先 720P 节省内存与显存
-          </span>
+          <span>{t.memorySaverLabel}</span>
+          <span className="control-sub">{t.memorySaverSub}</span>
         </div>
         <button
           type="button"
-          aria-label="切换游戏省内存模式"
+          aria-label={t.memorySaverAria}
           className={`switch ${state.memorySaver ? "on" : ""}`}
           onClick={() =>
             void updateSettings({
@@ -181,12 +214,12 @@ export function OverlaySettingsPanel({
 
       <div className="control-row">
         <div className="control-label">
-          <span>贴边磁吸定位</span>
-          <span className="control-sub">拖到屏幕边缘与四角自动吸附</span>
+          <span>{t.edgeSnapLabel}</span>
+          <span className="control-sub">{t.edgeSnapSub}</span>
         </div>
         <button
           type="button"
-          aria-label="切换贴边磁吸"
+          aria-label={t.edgeSnapAria}
           className={`switch ${state.edgeSnap ? "on" : ""}`}
           onClick={() =>
             void updateSettings({ edgeSnap: !state.edgeSnap }).then(
@@ -198,12 +231,12 @@ export function OverlaySettingsPanel({
 
       <div className="control-row">
         <div className="control-label">
-          <span>点关闭时最小化到托盘</span>
-          <span className="control-sub">随时从右下角托盘唤回</span>
+          <span>{t.minimizeToTrayLabel}</span>
+          <span className="control-sub">{t.minimizeToTraySub}</span>
         </div>
         <button
           type="button"
-          aria-label="切换托盘常驻"
+          aria-label={t.minimizeToTrayAria}
           className={`switch ${state.minimizeToTray ? "on" : ""}`}
           onClick={() =>
             void updateSettings({
@@ -215,12 +248,12 @@ export function OverlaySettingsPanel({
 
       <div className="control-row">
         <div className="control-label">
-          <span>老板键联动暂停/恢复</span>
-          <span className="control-sub">隐身时自动暂停视频，呼出时自动续播</span>
+          <span>{t.bossPauseLabel}</span>
+          <span className="control-sub">{t.bossPauseSub}</span>
         </div>
         <button
           type="button"
-          aria-label="切换老板键联动暂停与恢复"
+          aria-label={t.bossPauseAria}
           className={`switch ${state.bossPauseMedia ? "on" : ""}`}
           onClick={() =>
             void updateSettings({
@@ -232,14 +265,12 @@ export function OverlaySettingsPanel({
 
       <div className="control-row">
         <div className="control-label">
-          <span>开机自动启动</span>
-          <span className="control-sub">
-            写入当前用户启动项（HKCU Run，免管理员权限）
-          </span>
+          <span>{t.autostartLabel}</span>
+          <span className="control-sub">{t.autostartSub}</span>
         </div>
         <button
           type="button"
-          aria-label="切换开机自动启动"
+          aria-label={t.autostartAria}
           className={`switch ${state.autostart ? "on" : ""}`}
           onClick={() => {
             onNotice?.(null);
@@ -251,7 +282,7 @@ export function OverlaySettingsPanel({
                     ? err
                     : err instanceof Error
                       ? err.message
-                      : "更新开机自启设置失败，请稍后重试。",
+                      : t.autostartFailed,
                 );
               });
           }}
@@ -260,14 +291,12 @@ export function OverlaySettingsPanel({
 
       <div className="control-row">
         <div className="control-label">
-          <span>启动时记住穿透锁定状态</span>
-          <span className="control-sub">
-            下次启动自动恢复退出前是否处于鼠标穿透锁定（可在托盘随时解锁）
-          </span>
+          <span>{t.rememberLockLabel}</span>
+          <span className="control-sub">{t.rememberLockSub}</span>
         </div>
         <button
           type="button"
-          aria-label="切换启动时记住穿透锁定状态"
+          aria-label={t.rememberLockAria}
           className={`switch ${state.rememberClickThrough ? "on" : ""}`}
           onClick={() =>
             void updateSettings({
@@ -279,14 +308,14 @@ export function OverlaySettingsPanel({
 
       <div className="monitor-switcher">
         <div className="monitor-switcher-header">
-          <span>目标显示器</span>
+          <span>{t.targetDisplayLabel}</span>
           <button
             type="button"
             className="inline-link-btn"
             onClick={refreshMonitors}
           >
             <RefreshCw size={11} />
-            刷新
+            {t.refresh}
           </button>
         </div>
         <div className="adapter-pills">
@@ -296,7 +325,7 @@ export function OverlaySettingsPanel({
               key={`${mon.index}-${mon.width}x${mon.height}`}
               className={`adapter-pill ${mon.isCurrent ? "active" : ""}`}
               disabled={movingMonitor !== null}
-              title={`将 GhostTV 移至${mon.label}居中`}
+              title={`${t.moveMonitorTitlePrefix}${mon.label}`}
               onClick={() => handleMoveMonitor(mon.index)}
             >
               <span
@@ -310,9 +339,7 @@ export function OverlaySettingsPanel({
           ))}
         </div>
         {monitors.length <= 1 && (
-          <span className="control-sub">
-            当前仅检测到 1 台显示器，接入外接屏后可一键切换（托盘也支持「移至下一块屏幕」）。
-          </span>
+          <span className="control-sub">{t.singleMonitorHint}</span>
         )}
       </div>
     </section>

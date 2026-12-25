@@ -1,4 +1,5 @@
 import { RotateCcw } from "lucide-react";
+import { getMessages, type AppLocale } from "../../shared/i18n";
 import { resetHotkeys, updateHotkeys } from "../../shared/tauri";
 import type {
   AppStateSnapshot,
@@ -6,19 +7,19 @@ import type {
   HotkeyMap,
 } from "../../shared/types";
 
-const HOTKEY_FIELDS: ReadonlyArray<{ field: HotkeyField; label: string }> = [
-  { field: "toggleClickThrough", label: "穿透锁定 / 解锁" },
-  { field: "bossKey", label: "老板键隐身 / 呼出" },
-  { field: "cycleCorner", label: "一键四角瞬移（躲避遮挡）" },
-  { field: "playClipboard", label: "一键播剪贴板链接" },
-  { field: "playPause", label: "播放 / 暂停" },
-  { field: "seekBackward", label: "快退 10 秒" },
-  { field: "seekForward", label: "快进 10 秒" },
-  { field: "opacityUp", label: "透明度 +10%" },
-  { field: "opacityDown", label: "透明度 -10%" },
-  { field: "togglePureMode", label: "纯净小电视模式" },
-  { field: "toggleDanmaku", label: "B站弹幕开关" },
-  { field: "toggleMute", label: "静音切换" },
+const HOTKEY_FIELDS: readonly HotkeyField[] = [
+  "toggleClickThrough",
+  "bossKey",
+  "cycleCorner",
+  "playClipboard",
+  "playPause",
+  "seekBackward",
+  "seekForward",
+  "opacityUp",
+  "opacityDown",
+  "togglePureMode",
+  "toggleDanmaku",
+  "toggleMute",
 ];
 
 const SPECIAL_CODE_MAP: Record<string, string> = {
@@ -150,6 +151,7 @@ export function formatRecordedHotkey(
 }
 
 interface HotkeyRecorderPanelProps {
+  locale?: AppLocale;
   hotkeys: HotkeyMap;
   hotkeyWarnings: string[];
   recordingField: HotkeyField | null;
@@ -159,6 +161,7 @@ interface HotkeyRecorderPanelProps {
 }
 
 export function HotkeyRecorderPanel({
+  locale = "zh-CN",
   hotkeys,
   hotkeyWarnings,
   recordingField,
@@ -167,6 +170,7 @@ export function HotkeyRecorderPanel({
   onNotice,
 }: HotkeyRecorderPanelProps) {
   const conflictSet = new Set(hotkeyWarnings);
+  const t = getMessages(locale);
 
   async function handleDisableHotkey(field: HotkeyField) {
     onRecordingFieldChange(null);
@@ -178,7 +182,7 @@ export function HotkeyRecorderPanel({
       });
       onStateChange(next);
     } catch {
-      onNotice("禁用快捷键失败，请稍后重试。");
+      onNotice(t.disableHotkeyFailed);
     }
   }
 
@@ -189,26 +193,27 @@ export function HotkeyRecorderPanel({
       const next = await resetHotkeys();
       onStateChange(next);
     } catch {
-      onNotice("恢复默认快捷键失败，请稍后重试。");
+      onNotice(t.resetHotkeyFailed);
     }
   }
 
   return (
     <section className="panel">
       <div className="panel-heading-row">
-        <div className="panel-heading">游戏内全局热键（点击录键）</div>
+        <div className="panel-heading">{t.hotkeysHeading}</div>
         <button
           type="button"
           className="inline-link-btn"
-          title="恢复全部默认 Ctrl+Alt+Shift+* 热键"
+          title={t.resetHotkeysTitle}
           onClick={() => void handleResetHotkeys()}
         >
           <RotateCcw size={11} />
-          恢复默认
+          {t.resetDefaults}
         </button>
       </div>
       <div className="hotkey-list">
-        {HOTKEY_FIELDS.map(({ field, label }) => {
+        {HOTKEY_FIELDS.map((field) => {
+          const label = t.hotkeyLabels[field];
           const combo = hotkeys[field];
           const isRecording = recordingField === field;
           const isConflict = conflictSet.has(field);
@@ -220,7 +225,7 @@ export function HotkeyRecorderPanel({
               <span className="hotkey-label">
                 {label}
                 {isConflict && (
-                  <span className="hotkey-conflict-tag">冲突</span>
+                  <span className="hotkey-conflict-tag">{t.conflictTag}</span>
                 )}
               </span>
               <div className="hotkey-controls">
@@ -228,24 +233,22 @@ export function HotkeyRecorderPanel({
                   type="button"
                   className={`kbd-btn ${isRecording ? "recording" : ""} ${isConflict ? "conflict" : ""} ${!combo ? "disabled" : ""}`}
                   title={
-                    isRecording
-                      ? "按组合键完成录制，按 Esc 取消"
-                      : "点击后按下新的组合键"
+                    isRecording ? t.recordingTitle : t.clickToRecordTitle
                   }
                   onClick={() =>
                     onRecordingFieldChange(isRecording ? null : field)
                   }
                 >
-                  {isRecording ? "按键中...(Esc)" : combo || "已禁用"}
+                  {isRecording ? t.recordingPrompt : combo || t.disabledLabel}
                 </button>
                 {combo && (
                   <button
                     type="button"
                     className="hotkey-clear-btn"
-                    title="禁用此热键"
+                    title={t.disableHotkeyTitle}
                     onClick={() => void handleDisableHotkey(field)}
                   >
-                    禁用
+                    {t.disableLabel}
                   </button>
                 )}
               </div>
@@ -254,9 +257,7 @@ export function HotkeyRecorderPanel({
         })}
       </div>
       {hotkeyWarnings.length > 0 && (
-        <div className="warning-box">
-          标红热键可能与其他软件冲突或格式无效，点击对应按钮即可重新录键或禁用，也可通过系统托盘菜单随时操作。
-        </div>
+        <div className="warning-box">{t.hotkeyConflictWarning}</div>
       )}
     </section>
   );

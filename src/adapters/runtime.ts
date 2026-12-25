@@ -9,6 +9,7 @@ interface GhostTvBridge {
   readonly version: string;
   setPureMode: (enabled: boolean, silent?: boolean) => boolean;
   setMemorySaver: (enabled: boolean, silent?: boolean) => boolean;
+  setLocale: (locale: string) => void;
   togglePureMode: () => boolean;
   playPause: () => boolean;
   seek: (deltaSeconds: number) => number | null;
@@ -35,6 +36,7 @@ declare global {
     __GHOST_TV__?: GhostTvBridge;
     __GHOST_TV_PURE_PREF__?: boolean;
     __GHOST_TV_MEMORY_SAVER__?: boolean;
+    __GHOST_TV_LOCALE__?: string;
     __GHOST_TV_PENDING_SEEK__?: number | null;
     __GHOST_TV_BOSS_PAUSED__?: boolean;
   }
@@ -74,6 +76,10 @@ function initGhostTvBridge(): void {
     typeof window.__GHOST_TV_MEMORY_SAVER__ === "boolean"
       ? window.__GHOST_TV_MEMORY_SAVER__
       : false;
+  let activeLocale: "zh-CN" | "en-US" =
+    window.__GHOST_TV_LOCALE__ === "en-US" ? "en-US" : "zh-CN";
+  const pickText = (zh: string, en: string) =>
+    activeLocale === "en-US" ? en : zh;
   const compactQuality = createCompactQualityController();
   let lastUrl = window.location.href;
   let toastTimer: number | null = null;
@@ -344,7 +350,11 @@ function initGhostTvBridge(): void {
       syncPureModeStyle();
       syncMemorySaver();
       if (!silent) {
-        showToast(enabled ? "纯净小电视：已开启" : "浏览模式：已开启");
+        showToast(
+          enabled
+            ? pickText("纯净小电视：已开启", "Pure TV: On")
+            : pickText("浏览模式：已开启", "Browse Mode: On"),
+        );
       }
       return pureModeEnabled;
     },
@@ -353,9 +363,17 @@ function initGhostTvBridge(): void {
       window.__GHOST_TV_MEMORY_SAVER__ = memorySaverEnabled;
       syncMemorySaver();
       if (!silent) {
-        showToast(memorySaverEnabled ? "省内存模式：已开启" : "省内存模式：已关闭");
+        showToast(
+          memorySaverEnabled
+            ? pickText("省内存模式：已开启", "Memory Saver: On")
+            : pickText("省内存模式：已关闭", "Memory Saver: Off"),
+        );
       }
       return memorySaverEnabled;
+    },
+    setLocale(locale: string) {
+      activeLocale = locale === "en-US" ? "en-US" : "zh-CN";
+      window.__GHOST_TV_LOCALE__ = activeLocale;
     },
     togglePureMode() {
       return this.setPureMode(!pureModeEnabled);
@@ -363,23 +381,23 @@ function initGhostTvBridge(): void {
     playPause() {
       const video = findPrimaryVideo();
       if (!video) {
-        showToast("未检测到视频");
+        showToast(pickText("未检测到视频", "No video detected"));
         return false;
       }
       window.__GHOST_TV_BOSS_PAUSED__ = false;
       if (video.paused) {
         void video.play()?.catch?.(() => undefined);
-        showToast("已继续播放");
+        showToast(pickText("已继续播放", "Resumed"));
       } else {
         video.pause();
-        showToast("已暂停");
+        showToast(pickText("已暂停", "Paused"));
       }
       return true;
     },
     seek(deltaSeconds: number) {
       const video = findPrimaryVideo();
       if (!video) {
-        showToast("未检测到视频");
+        showToast(pickText("未检测到视频", "No video detected"));
         return null;
       }
       const duration = Number.isFinite(video.duration)
@@ -391,7 +409,9 @@ function initGhostTvBridge(): void {
       );
       video.currentTime = nextTime;
       const sign = deltaSeconds >= 0 ? "+" : "";
-      showToast(`进度 ${sign}${deltaSeconds}秒`);
+      showToast(
+        pickText(`进度 ${sign}${deltaSeconds}秒`, `Seek ${sign}${deltaSeconds}s`),
+      );
       return nextTime;
     },
     seekTo(seconds: number) {
@@ -418,7 +438,8 @@ function initGhostTvBridge(): void {
           video.currentTime = bounded;
           window.__GHOST_TV_PENDING_SEEK__ = null;
           seekRetryTimer = null;
-          showToast(`已从 ${formatSeekTimestamp(bounded)} 续播`);
+          const stamp = formatSeekTimestamp(bounded);
+          showToast(pickText(`已从 ${stamp} 续播`, `Resumed at ${stamp}`));
           return;
         }
         attempts += 1;
@@ -451,7 +472,7 @@ function initGhostTvBridge(): void {
     adjustVolume(delta: number) {
       const video = findPrimaryVideo();
       if (!video) {
-        showToast("未检测到视频");
+        showToast(pickText("未检测到视频", "No video detected"));
         return null;
       }
       const next = Math.max(0, Math.min(1, video.volume + delta));
@@ -459,17 +480,22 @@ function initGhostTvBridge(): void {
       if (next > 0 && video.muted) {
         video.muted = false;
       }
-      showToast(`音量 ${Math.round(next * 100)}%`);
+      const pct = Math.round(next * 100);
+      showToast(pickText(`音量 ${pct}%`, `Volume ${pct}%`));
       return next;
     },
     toggleMute() {
       const video = findPrimaryVideo();
       if (!video) {
-        showToast("未检测到视频");
+        showToast(pickText("未检测到视频", "No video detected"));
         return null;
       }
       video.muted = !video.muted;
-      showToast(video.muted ? "已静音" : "已取消静音");
+      showToast(
+        video.muted
+          ? pickText("已静音", "Muted")
+          : pickText("已取消静音", "Unmuted"),
+      );
       return video.muted;
     },
     toggleDanmaku() {
@@ -479,11 +505,11 @@ function initGhostTvBridge(): void {
         const el = document.querySelector<HTMLElement>(selector);
         if (el) {
           el.click();
-          showToast("已切换弹幕");
+          showToast(pickText("已切换弹幕", "Danmaku toggled"));
           return true;
         }
       }
-      showToast("当前页面无弹幕开关");
+      showToast(pickText("当前页面无弹幕开关", "No danmaku toggle on this page"));
       return false;
     },
     showToast,

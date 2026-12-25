@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { matchAdapter, resolveNavigationInput } from "../../adapters/registry";
+import { getMessages } from "../../shared/i18n";
 import { isFavoriteUrl } from "../../shared/libraryUtils";
 import {
   hideWindow,
@@ -34,6 +35,7 @@ interface TopBarProps {
 export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
   const [urlInput, setUrlInput] = useState("");
   const [editingUrl, setEditingUrl] = useState(false);
+  const t = getMessages(state.locale);
 
   const displayedUrl = editingUrl
     ? urlInput
@@ -54,7 +56,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
       onStateChange(next);
       setEditingUrl(false);
     } catch (err) {
-      onNotice(err instanceof Error ? err.message : "无法打开该地址。");
+      onNotice(err instanceof Error ? err.message : t.openUrlFailed);
     }
   }
 
@@ -73,7 +75,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
       <div
         className="drag-brand"
         data-tauri-drag-region
-        title="拖动移动窗口"
+        title={t.dragWindow}
         onMouseDown={(e) => {
           if (e.button === 0) {
             void startWindowDrag();
@@ -88,7 +90,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
         <button
           type="button"
           className="icon-btn"
-          title="返回上一页"
+          title={t.back}
           onClick={() => void triggerStageAction("back")}
         >
           <ArrowLeft size={14} />
@@ -96,7 +98,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
         <button
           type="button"
           className="icon-btn"
-          title="刷新当前页"
+          title={t.reload}
           onClick={() => void triggerStageAction("reload")}
         >
           <RotateCw size={13} />
@@ -104,7 +106,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
         <button
           type="button"
           className={`icon-btn ${state.isLocalStage && !state.drawerOpen ? "active" : ""}`}
-          title="首页 / 本地视频"
+          title={t.homeLocalVideo}
           onClick={() =>
             void navigateStage("ghosttv://home").then(onStateChange)
           }
@@ -117,12 +119,12 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
         <span
           className="site-dot"
           style={{ backgroundColor: activeAdapter.accentColor }}
-          title={`当前适配器：${activeAdapter.name}`}
+          title={`${t.currentAdapter}${activeAdapter.name}`}
         />
         <input
           className="omnibox-input"
           value={displayedUrl}
-          placeholder="粘贴链接 / BV号 / 搜 B站..."
+          placeholder={t.omniboxPlaceholder}
           onFocus={(e) => {
             setEditingUrl(true);
             setUrlInput(state.isLocalStage ? "" : state.currentUrl);
@@ -137,7 +139,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
         <button
           type="button"
           className={`icon-btn ${currentFavorited ? "fav-active" : ""}`}
-          title={currentFavorited ? "取消收藏当前页面" : "收藏当前页面"}
+          title={currentFavorited ? t.unfavoritePage : t.favoritePage}
           onClick={() =>
             void toggleFavorite(state.currentUrl)
               .then(onStateChange)
@@ -147,7 +149,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
                     ? err
                     : err instanceof Error
                       ? err.message
-                      : "更新收藏失败。",
+                      : t.favoriteUpdateFailed,
                 ),
               )
           }
@@ -159,7 +161,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
       <button
         type="button"
         className={`icon-btn ${state.pureMode ? "active" : ""}`}
-        title={`纯净小电视模式 (${state.hotkeys.togglePureMode})`}
+        title={`${t.pureMode} (${state.hotkeys.togglePureMode})`}
         onClick={() =>
           void updateSettings({ pureMode: !state.pureMode }).then(onStateChange)
         }
@@ -170,7 +172,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
       <button
         type="button"
         className="opacity-chip"
-        title="滚轮调节透明度，点击打开设置"
+        title={t.opacityChipTitle}
         onWheel={handleOpacityWheel}
         onClick={() =>
           void setDrawerOpen(!state.drawerOpen).then(onStateChange)
@@ -182,17 +184,17 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
       <button
         type="button"
         className="ghost-btn"
-        title={`锁定鼠标穿透并隐藏顶栏 (${state.hotkeys.toggleClickThrough} 解锁)`}
+        title={`${t.lockClickThroughTitle} (${state.hotkeys.toggleClickThrough})`}
         onClick={() => void setClickThrough(true).then(onStateChange)}
       >
         <Ghost size={13} />
-        <span className="ghost-label">穿透</span>
+        <span className="ghost-label">{t.ghostLabel}</span>
       </button>
 
       <button
         type="button"
         className={`icon-btn ${state.drawerOpen ? "active" : ""}`}
-        title="设置与快捷键"
+        title={t.settingsAndHotkeys}
         onClick={() =>
           void setDrawerOpen(!state.drawerOpen).then(onStateChange)
         }
@@ -203,7 +205,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
       <button
         type="button"
         className="icon-btn"
-        title={`隐身到托盘 (${state.hotkeys.bossKey})`}
+        title={`${t.hideToTrayTitle} (${state.hotkeys.bossKey})`}
         onClick={() => void hideWindow()}
       >
         <EyeOff size={14} />
@@ -212,7 +214,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
       <button
         type="button"
         className="icon-btn danger"
-        title={state.minimizeToTray ? "隐藏到系统托盘" : "退出 GhostTV"}
+        title={state.minimizeToTray ? t.hideWindowTitle : t.quitAppTitle}
         onClick={() => void (state.minimizeToTray ? hideWindow() : quitApp())}
       >
         <X size={14} />
