@@ -34,6 +34,17 @@ const ALL_NUMPAD_CODES = [
   "NumpadMultiply",
   "NumpadDivide",
   "NumpadDecimal",
+  "NumpadEnter",
+] as const;
+
+const MEDIA_KEY_CODES = [
+  "MediaPlayPause",
+  "MediaStop",
+  "MediaTrackNext",
+  "MediaTrackPrevious",
+  "AudioVolumeMute",
+  "AudioVolumeUp",
+  "AudioVolumeDown",
 ] as const;
 
 describe("formatRecordedHotkey", () => {
@@ -220,13 +231,25 @@ describe("formatRecordedHotkey", () => {
     expect(formatRecordedHotkey(numpadAdd)).toBe("NumpadAdd");
   });
 
+  it("allows media keys alone and with modifiers", () => {
+    for (const code of MEDIA_KEY_CODES) {
+      expect(formatRecordedHotkey(createKeyEvent({ key: code, code }))).toBe(
+        code,
+      );
+      expect(
+        formatRecordedHotkey(
+          createKeyEvent({ key: code, code, ctrlKey: true }),
+        ),
+      ).toBe(`Ctrl+${code}`);
+    }
+  });
+
   it("returns null for unsupported keys", () => {
     const unsupported = [
       "Escape",
       "Enter",
       "Tab",
       "CapsLock",
-      "NumpadEnter",
       "F0",
       "F25",
       "",

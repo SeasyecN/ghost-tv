@@ -155,6 +155,14 @@ mod tests {
             "NumpadMultiply",
             "NumpadDivide",
             "NumpadDecimal",
+            "NumpadEnter",
+            "MediaPlayPause",
+            "MediaStop",
+            "MediaTrackNext",
+            "MediaTrackPrevious",
+            "AudioVolumeMute",
+            "AudioVolumeUp",
+            "AudioVolumeDown",
             "F8",
         ];
 

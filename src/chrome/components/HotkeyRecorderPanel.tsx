@@ -52,6 +52,17 @@ const NUMPAD_SPECIAL_CODES = new Set([
   "NumpadMultiply",
   "NumpadDivide",
   "NumpadDecimal",
+  "NumpadEnter",
+]);
+
+const MEDIA_KEY_CODES = new Set([
+  "MediaPlayPause",
+  "MediaStop",
+  "MediaTrackNext",
+  "MediaTrackPrevious",
+  "AudioVolumeMute",
+  "AudioVolumeUp",
+  "AudioVolumeDown",
 ]);
 
 const NUMPAD_NAV_KEYS = new Set([
@@ -112,7 +123,8 @@ export function formatRecordedHotkey(
     allowSingleKey = true;
   } else if (
     /^Numpad[0-9]$/.test(event.code) ||
-    NUMPAD_SPECIAL_CODES.has(event.code)
+    NUMPAD_SPECIAL_CODES.has(event.code) ||
+    MEDIA_KEY_CODES.has(event.code)
   ) {
     baseKey = event.code;
     allowSingleKey = true;
