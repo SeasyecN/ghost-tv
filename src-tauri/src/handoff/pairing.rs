@@ -40,11 +40,18 @@ impl HandoffAuth {
 }
 
 /// Loads a persisted 256-bit pairing token, or generates and saves a fresh one if absent/invalid.
+/// On Windows, re-applies the protected private DACL to pre-existing valid token files created by
+/// older versions without breaking load on read-only paths.
 pub fn load_or_create_pairing_token(token_path: &Path) -> std::io::Result<String> {
     if let Ok(raw) = fs::read_to_string(token_path) {
         if let Ok(parsed) = serde_json::from_str::<PairingFile>(&raw) {
             if is_valid_handoff_token(&parsed.token) {
-                return Ok(parsed.token.trim().to_string());
+                let token = parsed.token.trim().to_string();
+                #[cfg(windows)]
+                {
+                    let _ = write_pairing_json(token_path, &token);
+                }
+                return Ok(token);
             }
         }
     }
@@ -331,6 +338,33 @@ mod tests {
             "D:P(A;;FA;;;LA)(A;;FA;;;SY)(A;;FA;;;BA)",
             "S-1-5-21-1234567890-1234567890-1234567890-500",
         );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn upgrades_preexisting_pairing_file_acl_while_preserving_token() {
+        let dir = std::env::temp_dir().join(format!(
+            "ghosttv-acl-upgrade-test-{}",
+            std::process::id()
+        ));
+        let path = dir.join("handoff-pairing.json");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("mkdir");
+
+        let legacy_token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        fs::write(
+            &path,
+            format!(r#"{{"version":1,"token":"{legacy_token}"}}"#),
+        )
+        .expect("write legacy file with inherited ACL");
+
+        let loaded = load_or_create_pairing_token(&path).expect("load and upgrade ACL");
+        assert_eq!(loaded, legacy_token);
+
+        let user_sid = current_user_sid_string().expect("current user sid");
+        let sddl = read_file_dacl_sddl(&path);
+        assert_protected_private_dacl_sddl(&sddl, &user_sid);
 
         let _ = fs::remove_dir_all(&dir);
     }
