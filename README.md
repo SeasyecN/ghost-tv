@@ -32,6 +32,7 @@ Standard browser Picture-in-Picture windows capture mouse clicks, block your min
 - **Smooth Cursor Auto-Dodge & FPS/3D Mouselook Optimization**: When locked in Ghost Mode, moving your mouse near the TV smoothly fades it to near-invisible so it never blocks HUDs, minimaps, or loot. In FPS/3D games with a hidden or confined cursor, auto-dodge pauses automatically; unlocking click-through reveals the cursor, and re-locking restores focus straight back to your game without Alt-Tabbing.
 - **Modular Site Adapters**: Clean per-site adapters (`src/adapters/`) covering **Bilibili, YouTube, Twitch, Douyu, Huya, Douyin Web, Kick, Plex, and self-hosted Jellyfin** auto-strip navbars, sidebars, and comments on watch pages while letting you browse normally on home/search pages.
 - **Watch History & Favorites**: Built-in shared history and favorites panel on both the home screen and Settings drawer, with a topbar star toggle, favorite pinning, tracking-parameter deduplication, and automatic page-title capture (filtering out OAuth/search utility pages from `lastUrl`).
+- **Multi-Monitor, Autostart & Bilingual UI (`zh-CN` / `en-US`)**: Switch GhostTV directly to any connected display from Settings or dynamically via the tray (**Move to Next Display**), toggle per-user Windows startup (`HKCU\...\Run`, no admin needed) and opt-in remember click-through lock on restart, and switch live between Simplified Chinese and English across the UI, tray menu, OSD toasts, and error messages.
 - **In-Game Global Hotkeys & Local Player**: Control playback, corner position, opacity, danmaku, and boss-key hide without leaving your game (with single-key function, numpad/`NumpadEnter`, and media-key hotkey recording) — or drag-and-drop local `.mp4` / `.webm` / `.mkv` files with automatic resume playback.
 
 ## One-Click Send from Browser
@@ -72,7 +73,7 @@ ghost-tv/
 │   ├── adapters/        # 9 site adapters (bilibili, youtube, twitch, douyu, huya, douyin, kick, plex, jellyfin) + generic, vectors & bridge
 │   ├── chrome/          # 40px top control bar & Settings/Hotkeys/Library drawer (local IPC only)
 │   ├── player/          # Home quick-launcher (extra site pills, library, local resume) & local video player
-│   └── shared/          # Typed Tauri IPC helpers, shared LibraryPanel & dark-glass HUD theme
+│   └── shared/          # Typed Tauri IPC helpers, zh-CN/en-US i18n, shared LibraryPanel & theme
 ├── src-tauri/
 │   ├── crates/ghost-core/  # Pure platform-independent logic (config, library, layout, snap, dodge, resource_filter)
 │   └── src/
