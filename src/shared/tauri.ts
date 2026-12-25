@@ -59,7 +59,7 @@ export function formatClipboardError(err: unknown): string {
   if (raw && HAS_CJK_PATTERN.test(raw) && !INTERNAL_ERROR_PATTERN.test(raw)) {
     return raw;
   }
-  return "剪贴板中未检测到可播放的视频链接，请先复制 B站 / YouTube / Twitch 链接或 BV 号。";
+  return "剪贴板中未检测到可播放的视频链接，请先复制视频/直播/自建媒体站链接或 BV 号。";
 }
 
 export async function setClickThrough(

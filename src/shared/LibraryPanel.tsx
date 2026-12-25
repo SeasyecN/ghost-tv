@@ -107,7 +107,7 @@ export function LibraryPanel({
       {items.length === 0 ? (
         <div className="library-empty">
           {activeTab === "history"
-            ? "暂无观看记录，打开 B站 / YouTube / Twitch 视频后会自动记录。"
+            ? "暂无观看记录，打开任意视频、直播或自建媒体站页面后会自动记录。"
             : "暂无收藏，观看视频时点击顶栏星标或历史记录旁的星标即可收藏。"}
         </div>
       ) : (

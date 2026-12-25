@@ -3,7 +3,7 @@
 [简体中文](#简体中文安装指南) | [English](#english-installation-guide)
 
 轻量零依赖 Manifest V3 扩展，原生支持 **Microsoft Edge** 与 **Google Chrome**：
-- **视频页悬浮胶囊**：在 B站 / YouTube / Twitch 播放页右上角显示半透明 `👻 摸鱼` 按钮，点击即可同步当前进度、暂停原视频并直连 GhostTV 穿透播放。
+- **视频页悬浮胶囊**：在 B站 / YouTube / Twitch / 斗鱼 / 虎牙 / 抖音 / Kick / Plex（`app.plex.tv`）播放页右上角显示半透明 `👻 摸鱼` 按钮，点击即可同步当前进度、暂停原视频并直连 GhostTV 穿透播放。自建 Jellyfin / Plex 可通过扩展弹窗或右键菜单发送。
 - **本地环回免弹窗直连与双向认证**：GhostTV 运行中时先通过 `GET /health?nonce=...` 校验随机 `HMAC-SHA256` 挑战响应，确认对方是本机 GhostTV 后再携带 `X-GhostTV-Token` 向 `http://127.0.0.1:17892/handoff` 发送请求（未配对或校验失败绝不发送 Cookie），**彻底消除系统确认弹窗**；未运行时自动回退 `ghosttv://` 冷启动，待就绪确认后暂停原视频并补发 Session 同步。
 - **配对方式**：通过 GhostTV 内置「一键安装」会自动在 `%LOCALAPPDATA%\GhostTV\browser-extension\` 写入本机 `pairing.json`（全程无感）；若手动解压独立 zip 加载，只需在 GhostTV 设置抽屉点击 **「复制配对码」**，粘贴到扩展弹窗「手动配对」输入框中保存即可。
 - **白名单登录态同步（可选开关，默认开启）**：仅通过官方 `chrome.cookies` API 读取目标视频站白名单域名（`.bilibili.com` / `.youtube.com` / `.twitch.tv`），严格排除 `.google.com` 与其他无关域名，直写 GhostTV WebView2 原生 `CookieManager`（不读硬盘 Cookie 数据库、不打印日志、不写入 `ghosttv://` URL 或 `config.json`）。
