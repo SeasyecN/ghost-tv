@@ -8,11 +8,12 @@ use crate::navigation::{
 };
 use crate::overlay::webview_memory::set_memory_usage_low;
 use crate::state::{
-    emit_state, run_on_main_sync, AppState, AppStateSnapshot, PairingInfo, SettingsPatch,
-    MAIN_WINDOW_LABEL, STAGE_WEBVIEW_LABEL,
+    emit_state, run_on_main_sync, AppState, AppStateSnapshot, MonitorInfo, PairingInfo,
+    SettingsPatch, MAIN_WINDOW_LABEL, STAGE_WEBVIEW_LABEL,
 };
 use crate::window_ops::{
-    apply_click_through, hide_main_window, reset_window_position, sync_dual_webview_layout,
+    apply_click_through, hide_main_window, list_monitors, move_window_to_monitor,
+    reset_window_position, sync_dual_webview_layout,
 };
 use ghost_core::config::HotkeyMap;
 use ghost_core::library::{
@@ -223,6 +224,16 @@ pub fn stage_media_action(app: AppHandle, action: String) -> Result<(), String> 
 #[tauri::command]
 pub fn hide_window(app: AppHandle) {
     hide_main_window(&app);
+}
+
+#[tauri::command]
+pub async fn get_monitors(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
+    run_on_main_sync(&app, list_monitors)
+}
+
+#[tauri::command]
+pub async fn move_to_monitor(app: AppHandle, index: usize) -> Result<Vec<MonitorInfo>, String> {
+    run_on_main_sync(&app, move |handle| move_window_to_monitor(handle, index))?
 }
 
 #[tauri::command]

@@ -1,6 +1,8 @@
 use crate::hotkeys::HotkeyAction;
 use crate::navigation::handle_hotkey;
-use crate::window_ops::{reset_window_position, show_main_window, toggle_boss_visibility};
+use crate::window_ops::{
+    cycle_window_monitor, reset_window_position, show_main_window, toggle_boss_visibility,
+};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
@@ -11,6 +13,8 @@ pub(crate) fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let toggle_pure = MenuItemBuilder::with_id("toggle_pure", "切换纯净小电视模式").build(app)?;
     let cycle_corner =
         MenuItemBuilder::with_id("cycle_corner", "切换四角位置").build(app)?;
+    let next_monitor =
+        MenuItemBuilder::with_id("next_monitor", "移至下一块屏幕").build(app)?;
     let reset_pos = MenuItemBuilder::with_id("reset_pos", "重置窗口位置与尺寸").build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "退出 GhostTV").build(app)?;
 
@@ -20,6 +24,7 @@ pub(crate) fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
             &toggle_ghost,
             &toggle_pure,
             &cycle_corner,
+            &next_monitor,
             &reset_pos,
         ])
         .separator()
@@ -34,6 +39,7 @@ pub(crate) fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
             "toggle_ghost" => handle_hotkey(app, HotkeyAction::ToggleClickThrough),
             "toggle_pure" => handle_hotkey(app, HotkeyAction::TogglePureMode),
             "cycle_corner" => handle_hotkey(app, HotkeyAction::CycleCorner),
+            "next_monitor" => cycle_window_monitor(app),
             "reset_pos" => reset_window_position(app),
             "quit" => app.exit(0),
             _ => {}

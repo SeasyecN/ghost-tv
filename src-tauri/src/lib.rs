@@ -260,6 +260,8 @@ pub fn run() {
             commands::regenerate_pairing_token,
             commands::stage_media_action,
             commands::hide_window,
+            commands::get_monitors,
+            commands::move_to_monitor,
             commands::reset_position,
             commands::install_browser_extension,
             commands::toggle_favorite,

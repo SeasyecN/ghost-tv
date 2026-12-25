@@ -184,6 +184,83 @@ pub fn next_corner_position(win: IntRect, monitor: IntRect, margin: i32) -> (Cor
     corners[(nearest_idx + 1) % corners.len()]
 }
 
+/// Centers a window inside `monitor` work area while clamping safely for oversized windows.
+pub fn center_window_on_monitor(win_size: (i32, i32), monitor: IntRect, margin: i32) -> (i32, i32) {
+    let m = margin.max(0);
+    let win_w = win_size.0.max(0);
+    let win_h = win_size.1.max(0);
+
+    let (min_x, max_x) = corner_axis_anchors(monitor.x, monitor.width, win_w, m);
+    let (min_y, max_y) = corner_axis_anchors(monitor.y, monitor.height, win_h, m);
+
+    let ideal_x = monitor.x.saturating_add((monitor.width.saturating_sub(win_w)) / 2);
+    let ideal_y = monitor.y.saturating_add((monitor.height.saturating_sub(win_h)) / 2);
+
+    (ideal_x.clamp(min_x, max_x), ideal_y.clamp(min_y, max_y))
+}
+
+/// Finds the monitor index containing `win` center, falling back to largest overlap area,
+/// then nearest monitor center squared distance.
+pub fn find_current_monitor_index(win: IntRect, monitors: &[IntRect]) -> Option<usize> {
+    if monitors.is_empty() {
+        return None;
+    }
+
+    let win_w = i128::from(win.width.max(0));
+    let win_h = i128::from(win.height.max(0));
+    let cx2 = i128::from(win.x) * 2 + win_w;
+    let cy2 = i128::from(win.y) * 2 + win_h;
+
+    for (idx, mon) in monitors.iter().enumerate() {
+        let left2 = i128::from(mon.x) * 2;
+        let top2 = i128::from(mon.y) * 2;
+        let right2 = left2 + i128::from(mon.width.max(0)) * 2;
+        let bottom2 = top2 + i128::from(mon.height.max(0)) * 2;
+        if cx2 >= left2 && cx2 < right2 && cy2 >= top2 && cy2 < bottom2 {
+            return Some(idx);
+        }
+    }
+
+    let win_left = i128::from(win.x);
+    let win_top = i128::from(win.y);
+    let win_right = win_left + win_w;
+    let win_bottom = win_top + win_h;
+
+    let mut best_overlap_idx = None;
+    let mut best_overlap = 0i128;
+    for (idx, mon) in monitors.iter().enumerate() {
+        let mon_left = i128::from(mon.x);
+        let mon_top = i128::from(mon.y);
+        let mon_right = mon_left + i128::from(mon.width.max(0));
+        let mon_bottom = mon_top + i128::from(mon.height.max(0));
+        let ox = (win_right.min(mon_right) - win_left.max(mon_left)).max(0);
+        let oy = (win_bottom.min(mon_bottom) - win_top.max(mon_top)).max(0);
+        let area = ox * oy;
+        if area > best_overlap {
+            best_overlap = area;
+            best_overlap_idx = Some(idx);
+        }
+    }
+    if best_overlap_idx.is_some() {
+        return best_overlap_idx;
+    }
+
+    let mut nearest_idx = 0usize;
+    let mut best_dist_sq = i128::MAX;
+    for (idx, mon) in monitors.iter().enumerate() {
+        let mcx2 = i128::from(mon.x) * 2 + i128::from(mon.width.max(0));
+        let mcy2 = i128::from(mon.y) * 2 + i128::from(mon.height.max(0));
+        let dx = cx2 - mcx2;
+        let dy = cy2 - mcy2;
+        let dist_sq = dx * dx + dy * dy;
+        if dist_sq < best_dist_sq {
+            best_dist_sq = dist_sq;
+            nearest_idx = idx;
+        }
+    }
+    Some(nearest_idx)
+}
+
 fn corner_axis_anchors(origin: i32, extent: i32, win_extent: i32, margin: i32) -> (i32, i32) {
     let fits_with_margin = i64::from(win_extent) + i64::from(margin) * 2 <= i64::from(extent);
     if fits_with_margin {
@@ -414,5 +491,73 @@ mod tests {
         win.y = y2;
         let (c3, x3, y3) = next_corner_position(win, monitor, 8);
         assert_eq!((c3, x3, y3), (Corner::BottomRight, 0, 437));
+    }
+
+    #[test]
+    fn centers_window_on_primary_negative_and_oversized_monitors() {
+        let primary = IntRect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1040,
+        };
+        assert_eq!(center_window_on_monitor((560, 355), primary, 8), (680, 342));
+
+        let left = IntRect {
+            x: -1920,
+            y: -120,
+            width: 1920,
+            height: 1080,
+        };
+        assert_eq!(center_window_on_monitor((560, 355), left, 8), (-1240, 242));
+
+        let small = IntRect {
+            x: 1920,
+            y: 0,
+            width: 800,
+            height: 600,
+        };
+        assert_eq!(center_window_on_monitor((1200, 900), small, 8), (1920, 0));
+    }
+
+    #[test]
+    fn finds_current_monitor_by_center_overlap_and_nearest() {
+        let monitors = [
+            IntRect {
+                x: -1920,
+                y: 0,
+                width: 1920,
+                height: 1080,
+            },
+            IntRect {
+                x: 0,
+                y: 0,
+                width: 2560,
+                height: 1440,
+            },
+        ];
+
+        assert_eq!(find_current_monitor_index(IntRect { x: 0, y: 0, width: 100, height: 100 }, &[]), None);
+
+        // Center inside secondary right monitor
+        assert_eq!(
+            find_current_monitor_index(IntRect { x: 100, y: 100, width: 560, height: 355 }, &monitors),
+            Some(1)
+        );
+        // Center inside left negative-origin monitor
+        assert_eq!(
+            find_current_monitor_index(IntRect { x: -400, y: 100, width: 560, height: 355 }, &monitors),
+            Some(0)
+        );
+        // Center outside both monitors (above top edge), overlapping left monitor more
+        assert_eq!(
+            find_current_monitor_index(IntRect { x: -500, y: -300, width: 600, height: 350 }, &monitors),
+            Some(0)
+        );
+        // Completely detached off-screen: falls back to nearest monitor center (right monitor)
+        assert_eq!(
+            find_current_monitor_index(IntRect { x: 5000, y: 5000, width: 560, height: 355 }, &monitors),
+            Some(1)
+        );
     }
 }

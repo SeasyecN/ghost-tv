@@ -1,11 +1,13 @@
 use crate::navigation::{eval_stage, show_stage_toast};
 use crate::overlay::webview_memory::{resume_webview, suspend_webview};
 use crate::state::{
-    emit_state, AppState, WebviewSlot, CHROME_WEBVIEW_LABEL, MAIN_WINDOW_LABEL, STAGE_WEBVIEW_LABEL,
+    emit_state, AppState, MonitorInfo, WebviewSlot, CHROME_WEBVIEW_LABEL, MAIN_WINDOW_LABEL,
+    STAGE_WEBVIEW_LABEL,
 };
 use ghost_core::config::{step_opacity, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH};
 use ghost_core::layout::{
-    compute_dual_layout, next_corner_position, snap_window_to_monitor, Corner, IntRect, LayoutMode,
+    center_window_on_monitor, compute_dual_layout, find_current_monitor_index,
+    next_corner_position, snap_window_to_monitor, Corner, IntRect, LayoutMode,
 };
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -460,6 +462,138 @@ pub(crate) fn cycle_window_corner(app: &AppHandle) {
         Corner::TopLeft => "左上角",
     };
     show_stage_toast(app, &format!("已切换至{corner_label}"));
+}
+
+pub(crate) fn list_monitors(app: &AppHandle) -> Vec<MonitorInfo> {
+    let Some(window) = app.get_window(MAIN_WINDOW_LABEL) else {
+        return Vec::new();
+    };
+    let Ok(monitors) = window.available_monitors() else {
+        return Vec::new();
+    };
+    if monitors.is_empty() {
+        return Vec::new();
+    }
+
+    let primary_sig = window
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map(|m| (m.position().x, m.position().y, m.size().width, m.size().height));
+
+    let rects: Vec<IntRect> = monitors
+        .iter()
+        .map(|m| {
+            let work = m.work_area();
+            IntRect {
+                x: work.position.x,
+                y: work.position.y,
+                width: work.size.width as i32,
+                height: work.size.height as i32,
+            }
+        })
+        .collect();
+
+    let current_idx = match (window.outer_position(), window.outer_size()) {
+        (Ok(pos), Ok(size)) => find_current_monitor_index(
+            IntRect {
+                x: pos.x,
+                y: pos.y,
+                width: size.width as i32,
+                height: size.height as i32,
+            },
+            &rects,
+        ),
+        _ => None,
+    };
+
+    monitors
+        .iter()
+        .enumerate()
+        .map(|(index, mon)| {
+            let sig = (
+                mon.position().x,
+                mon.position().y,
+                mon.size().width,
+                mon.size().height,
+            );
+            let is_primary = primary_sig == Some(sig);
+            let size = mon.size();
+            let suffix = if is_primary { "（主屏）" } else { "" };
+            MonitorInfo {
+                index,
+                label: format!("显示器 {} · {}×{}{}", index + 1, size.width, size.height, suffix),
+                width: size.width,
+                height: size.height,
+                scale_factor: mon.scale_factor(),
+                is_primary,
+                is_current: current_idx == Some(index),
+            }
+        })
+        .collect()
+}
+
+/// Must run strictly on the main thread.
+pub(crate) fn move_window_to_monitor(app: &AppHandle, index: usize) -> Result<Vec<MonitorInfo>, String> {
+    let Some(window) = app.get_window(MAIN_WINDOW_LABEL) else {
+        return Err("主窗口尚未就绪。".into());
+    };
+    let Some(state) = app.try_state::<AppState>() else {
+        return Err("应用状态尚未就绪。".into());
+    };
+    let monitors = window
+        .available_monitors()
+        .map_err(|_| "获取显示器列表失败，请稍后重试。".to_string())?;
+    let Some(target) = monitors.get(index) else {
+        return Err("目标显示器已断开或不存在，请刷新列表后重试。".into());
+    };
+    let outer_size = window
+        .outer_size()
+        .map_err(|_| "读取窗口尺寸失败，请稍后重试。".to_string())?;
+
+    let work = target.work_area();
+    let mon_rect = IntRect {
+        x: work.position.x,
+        y: work.position.y,
+        width: work.size.width as i32,
+        height: work.size.height as i32,
+    };
+    let (nx, ny) =
+        center_window_on_monitor((outer_size.width as i32, outer_size.height as i32), mon_rect, 8);
+
+    state.geometry_seq.fetch_add(1, Ordering::Relaxed);
+    state.snapping.store(true, Ordering::Relaxed);
+    let move_res = window.set_position(PhysicalPosition::new(nx, ny));
+    state.snapping.store(false, Ordering::Relaxed);
+    move_res.map_err(|_| "移动窗口到目标显示器失败。".to_string())?;
+
+    if let Ok(inner_size) = window.inner_size() {
+        let scale = window.scale_factor().unwrap_or(target.scale_factor());
+        let logical_size = inner_size.to_logical::<f64>(scale);
+        {
+            let mut rt = state.runtime.lock().expect("runtime lock");
+            rt.config.geometry.x = Some((nx as f64 / scale).round() as i32);
+            rt.config.geometry.y = Some((ny as f64 / scale).round() as i32);
+            rt.config.geometry.width = logical_size.width.max(MIN_WINDOW_WIDTH);
+            rt.config.geometry.height = logical_size.height.max(MIN_WINDOW_HEIGHT);
+        }
+        state.save_config();
+    }
+
+    show_stage_toast(app, &format!("已移至显示器 {}", index + 1));
+    Ok(list_monitors(app))
+}
+
+/// Must run strictly on the main thread.
+pub(crate) fn cycle_window_monitor(app: &AppHandle) {
+    let monitors = list_monitors(app);
+    if monitors.len() < 2 {
+        show_stage_toast(app, "当前仅检测到 1 台显示器");
+        return;
+    }
+    let current = monitors.iter().position(|m| m.is_current).unwrap_or(0);
+    let next = (current + 1) % monitors.len();
+    let _ = move_window_to_monitor(app, next);
 }
 
 pub(crate) fn reset_window_position(app: &AppHandle) {
