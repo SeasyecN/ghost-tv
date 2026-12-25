@@ -9,7 +9,9 @@ use crate::window_ops::{
     sync_dual_webview_layout, toggle_boss_visibility,
 };
 use ghost_core::config::GhostConfig;
-use ghost_core::deeplink::{parse_deep_link, resolve_clipboard_input, DeepLinkRequest};
+use ghost_core::deeplink::{
+    parse_deep_link, resolve_clipboard_input, should_persist_last_url, DeepLinkRequest,
+};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -203,14 +205,21 @@ pub(crate) fn navigate_stage_on_main(
             .map_err(|_| "Failed to open this video page.".to_string())?;
     }
 
-    {
+    let url_str = parsed.to_string();
+    let should_save = {
         let mut rt = state.runtime.lock().expect("runtime lock");
-        rt.current_url = parsed.to_string();
-        rt.config.last_url = parsed.to_string();
+        rt.current_url = url_str.clone();
+        let save = should_persist_last_url(&url_str) && rt.config.last_url != url_str;
+        if save {
+            rt.config.last_url = url_str;
+        }
         rt.is_local_stage = false;
         rt.drawer_open = false;
+        save
+    };
+    if should_save {
+        state.save_config();
     }
-    state.save_config();
     sync_dual_webview_layout(app);
     emit_state(app);
     Ok(state.snapshot())
@@ -272,15 +281,21 @@ pub(crate) fn apply_deep_link(
         }
     }
 
-    {
+    let should_save = {
         let mut rt = state.runtime.lock().expect("runtime lock");
         rt.visible = true;
         rt.current_url = url_str.clone();
-        rt.config.last_url = url_str;
+        let save = should_persist_last_url(&url_str) && rt.config.last_url != url_str;
+        if save {
+            rt.config.last_url = url_str;
+        }
         rt.is_local_stage = false;
         rt.drawer_open = false;
+        save
+    };
+    if should_save {
+        state.save_config();
     }
-    state.save_config();
 
     // Explicitly apply target lock state even when false so switching to window mode unlocks Ghost.
     apply_click_through(app, req.auto_ghost, true);
@@ -315,11 +330,14 @@ fn dispatch_cookie_handoff(
 
         let current_url = stage.url().ok().map(|u| u.to_string());
         let state = handle.state::<AppState>();
-        let nav_gen = {
+        let (nav_gen, should_save) = {
             let mut rt = state.runtime.lock().expect("runtime lock");
             rt.visible = true;
             rt.current_url = url_str.clone();
-            rt.config.last_url = url_str.clone();
+            let save = should_persist_last_url(&url_str) && rt.config.last_url != url_str;
+            if save {
+                rt.config.last_url = url_str.clone();
+            }
             rt.is_local_stage = false;
             rt.drawer_open = false;
             rt.nav_gen = rt.nav_gen.wrapping_add(1);
@@ -330,9 +348,11 @@ fn dispatch_cookie_handoff(
                 nav_gen: gen,
                 navigation_id: None,
             });
-            gen
+            (gen, save)
         };
-        state.save_config();
+        if should_save {
+            state.save_config();
+        }
 
         let (inner_tx, inner_rx) =
             std::sync::mpsc::sync_channel::<Result<(usize, usize), String>>(1);
@@ -573,9 +593,11 @@ pub(crate) fn handle_stage_page_load(
         } else if is_http {
             let url_str = url.to_string();
             rt.current_url = url_str.clone();
-            rt.config.last_url = url_str;
             rt.is_local_stage = false;
-            let _ = rt.config.save_to_path(&rt.config_path);
+            if should_persist_last_url(&url_str) && rt.config.last_url != url_str {
+                rt.config.last_url = url_str;
+                let _ = rt.config.save_to_path(&rt.config_path);
+            }
         }
         #[cfg(not(windows))]
         let seek = if is_finished && !is_local && is_http {

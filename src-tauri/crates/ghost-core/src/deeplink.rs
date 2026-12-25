@@ -204,6 +204,90 @@ fn percent_decode(input: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
+/// Returns `true` when `raw` is an HTTP(S) URL suitable for persisting as `config.last_url`.
+/// Excludes OAuth login flows, search/account utility pages, and reserved non-content paths.
+pub fn should_persist_last_url(raw: &str) -> bool {
+    let Some(normalized) = normalize_http_url(raw) else {
+        return false;
+    };
+    let rest = strip_prefix_ignore_ascii_case(&normalized, "https://")
+        .or_else(|| strip_prefix_ignore_ascii_case(&normalized, "http://"))
+        .unwrap_or(&normalized);
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    let host_port = authority
+        .rsplit_once('@')
+        .map(|(_, hp)| hp)
+        .unwrap_or(authority);
+    let host = if let Some(bracket_rest) = host_port.strip_prefix('[') {
+        bracket_rest
+            .find(']')
+            .map(|close| &bracket_rest[..close])
+            .unwrap_or(host_port)
+    } else if let Some((h, _)) = host_port.rsplit_once(':') {
+        h
+    } else {
+        host_port
+    }
+    .to_ascii_lowercase();
+
+    let path = rest[authority_end..]
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("/");
+    let path_lower = path.to_ascii_lowercase();
+
+    if matches!(
+        host.as_str(),
+        "passport.bilibili.com"
+            | "accounts.google.com"
+            | "id.twitch.tv"
+            | "search.bilibili.com"
+            | "account.bilibili.com"
+    ) {
+        return false;
+    }
+
+    if (host == "bilibili.com" || host.ends_with(".bilibili.com"))
+        && ["/search", "/account", "/correspond", "/blackboard"]
+            .iter()
+            .any(|p| path_lower == *p || path_lower.starts_with(&format!("{p}/")))
+    {
+        return false;
+    }
+
+    if (host == "youtube.com" || host.ends_with(".youtube.com"))
+        && (path_lower == "/results"
+            || path_lower.starts_with("/results/")
+            || path_lower == "/feed"
+            || path_lower.starts_with("/feed/"))
+    {
+        return false;
+    }
+
+    if host == "twitch.tv" || host.ends_with(".twitch.tv") {
+        let first_seg = path_lower.trim_start_matches('/').split('/').next().unwrap_or("");
+        if matches!(
+            first_seg,
+            "login"
+                | "signup"
+                | "settings"
+                | "wallet"
+                | "turbo"
+                | "jobs"
+                | "downloads"
+                | "inventory"
+                | "drops"
+                | "subscriptions"
+                | "search"
+        ) {
+            return false;
+        }
+    }
+
+    true
+}
+
 pub(crate) fn normalize_http_url(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     let (scheme, rest) = if let Some(rest) = strip_prefix_ignore_ascii_case(trimmed, "https://") {
@@ -576,5 +660,29 @@ mod tests {
             None
         );
         assert_eq!(resolve_clipboard_input("   "), None);
+    }
+
+    #[test]
+    fn filters_oauth_search_and_utility_pages_from_last_url_persistence() {
+        assert!(should_persist_last_url("https://www.bilibili.com/video/BV1xx411c7mD"));
+        assert!(should_persist_last_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
+        assert!(should_persist_last_url("https://www.twitch.tv/shroud"));
+        assert!(should_persist_last_url("https://example.com/custom-video"));
+
+        for skip in [
+            "ghosttv://home",
+            "https://passport.bilibili.com/login",
+            "https://accounts.google.com/o/oauth2/auth",
+            "https://id.twitch.tv/oauth2/authorize",
+            "https://search.bilibili.com/all?keyword=rust",
+            "https://www.bilibili.com/account/history",
+            "https://www.bilibili.com/correspond/1/token",
+            "https://www.youtube.com/results?search_query=rust",
+            "https://www.youtube.com/feed/subscriptions",
+            "https://www.twitch.tv/settings",
+            "https://www.twitch.tv/login",
+        ] {
+            assert!(!should_persist_last_url(skip), "should skip persisting: {skip}");
+        }
     }
 }
