@@ -12,9 +12,50 @@ const KNOWN_TITLE_SUFFIXES: &[&str] = &[
     " _哔哩哔哩_bilibili",
     "_哔哩哔哩_bilibili",
     " - 哔哩哔哩",
+    "-bilibili",
     " - YouTube",
     " - Twitch",
 ];
+
+const VOLATILE_QUERY_PARAMS: &[&str] = &[
+    "t",
+    "time_continue",
+    "start",
+    "spm_id_from",
+    "vd_source",
+    "trackid",
+    "share_source",
+    "share_medium",
+    "share_plat",
+    "share_session_id",
+    "share_tag",
+    "bbid",
+    "ts",
+    "feature",
+    "pp",
+    "si",
+];
+
+fn strip_volatile_query_params(url_without_frag: &str) -> String {
+    let Some((base, query)) = url_without_frag.split_once('?') else {
+        return url_without_frag.to_string();
+    };
+    let kept: Vec<&str> = query
+        .split('&')
+        .filter(|pair| {
+            if pair.is_empty() {
+                return false;
+            }
+            let key = pair.split_once('=').map(|(k, _)| k).unwrap_or(pair);
+            !VOLATILE_QUERY_PARAMS.contains(&key)
+        })
+        .collect();
+    if kept.is_empty() {
+        base.to_string()
+    } else {
+        format!("{base}?{}", kept.join("&"))
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -24,11 +65,15 @@ pub struct LibraryItem {
     pub updated_at: u64,
 }
 
-/// Validates and normalizes a URL for history/favorites storage (strips `#fragment`).
+/// Validates and normalizes a URL for history/favorites storage (strips `#fragment` and
+/// volatile tracking query parameters such as `trackid`, `vd_source`, `spm_id_from`, and `t`).
 pub fn normalize_library_url(raw: &str) -> Option<String> {
     let normalized = normalize_http_url(raw)?;
     let without_frag = normalized.split('#').next().unwrap_or(&normalized);
-    should_persist_last_url(without_frag).then(|| without_frag.to_string())
+    if !should_persist_last_url(without_frag) {
+        return None;
+    }
+    Some(strip_volatile_query_params(without_frag))
 }
 
 /// Cleans a document title by stripping control characters, collapsing whitespace,
@@ -90,8 +135,10 @@ fn is_fallback_like(title: &str, normalized_url: &str) -> bool {
         || trimmed == fallback_title_for_url(normalized_url)
 }
 
-fn strip_fragment(raw: &str) -> &str {
-    raw.trim().split('#').next().unwrap_or(raw.trim())
+fn lookup_key(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let without_frag = trimmed.split('#').next().unwrap_or(trimmed);
+    strip_volatile_query_params(without_frag)
 }
 
 /// Sanitizes persisted library lists (filters invalid URLs, deduplicates, cleans titles, caps length).
@@ -214,8 +261,11 @@ pub fn toggle_favorite(
     fallback_history: &[LibraryItem],
     now_unix: u64,
 ) -> Result<bool, &'static str> {
-    let key = strip_fragment(raw_url);
-    if let Some(pos) = favorites.iter().position(|item| item.url == key) {
+    let key = lookup_key(raw_url);
+    if let Some(pos) = favorites
+        .iter()
+        .position(|item| lookup_key(&item.url) == key)
+    {
         favorites.remove(pos);
         return Ok(false);
     }
@@ -253,8 +303,11 @@ pub fn toggle_favorite(
 
 /// Moves an existing favorite to the front (pinned top). Returns `true` when position changed.
 pub fn pin_favorite(favorites: &mut Vec<LibraryItem>, raw_url: &str) -> bool {
-    let key = strip_fragment(raw_url);
-    let Some(pos) = favorites.iter().position(|item| item.url == key) else {
+    let key = lookup_key(raw_url);
+    let Some(pos) = favorites
+        .iter()
+        .position(|item| lookup_key(&item.url) == key)
+    else {
         return false;
     };
     if pos == 0 {
@@ -266,16 +319,16 @@ pub fn pin_favorite(favorites: &mut Vec<LibraryItem>, raw_url: &str) -> bool {
 }
 
 pub fn remove_history_item(history: &mut Vec<LibraryItem>, raw_url: &str) -> bool {
-    let key = strip_fragment(raw_url);
+    let key = lookup_key(raw_url);
     let before = history.len();
-    history.retain(|item| item.url != key);
+    history.retain(|item| lookup_key(&item.url) != key);
     history.len() != before
 }
 
 pub fn remove_favorite_item(favorites: &mut Vec<LibraryItem>, raw_url: &str) -> bool {
-    let key = strip_fragment(raw_url);
+    let key = lookup_key(raw_url);
     let before = favorites.len();
-    favorites.retain(|item| item.url != key);
+    favorites.retain(|item| lookup_key(&item.url) != key);
     favorites.len() != before
 }
 
@@ -296,6 +349,10 @@ mod tests {
         assert_eq!(
             clean_page_title("  黑神话\n实机演示 _哔哩哔哩_bilibili  "),
             "黑神话 实机演示"
+        );
+        assert_eq!(
+            clean_page_title("哔哩哔哩 (゜-゜)つロ 干杯~-bilibili"),
+            "哔哩哔哩 (゜-゜)つロ 干杯~"
         );
         assert_eq!(clean_page_title("Rust Conf - YouTube"), "Rust Conf");
         assert_eq!(clean_page_title("shroud - Twitch"), "shroud");
@@ -463,5 +520,67 @@ mod tests {
         assert_eq!(clean.len(), 1);
         assert_eq!(clean[0].url, "https://www.bilibili.com/video/BV1GJ411x7h7");
         assert_eq!(clean[0].title, "bilibili.com/video/BV1GJ411x7h7");
+    }
+
+    #[test]
+    fn deduplicates_volatile_tracking_params_while_keeping_episode_params() {
+        let mut history = Vec::new();
+        assert!(record_history(
+            &mut history,
+            "https://www.bilibili.com/video/BV16gUDzEEQo/?t=10&trackid=abc.123",
+            Some("试车视频 _哔哩哔哩_bilibili"),
+            100
+        ));
+        // Same video with extra vd_source tracking param collapses into the existing entry.
+        assert!(!record_history(
+            &mut history,
+            "https://www.bilibili.com/video/BV16gUDzEEQo/?t=10&trackid=abc.123&vd_source=deadbeef",
+            None,
+            105
+        ));
+        assert_eq!(history.len(), 1);
+        assert_eq!(
+            history[0].url,
+            "https://www.bilibili.com/video/BV16gUDzEEQo/"
+        );
+
+        // Multi-part `?p=2` stays distinct from default episode.
+        assert!(record_history(
+            &mut history,
+            "https://www.bilibili.com/video/BV16gUDzEEQo/?p=2&vd_source=deadbeef",
+            Some("试车视频 P2"),
+            110
+        ));
+        assert_eq!(history.len(), 2);
+        assert_eq!(
+            history[0].url,
+            "https://www.bilibili.com/video/BV16gUDzEEQo/?p=2"
+        );
+
+        // YouTube keeps `?v=` while dropping `t`/`feature`/`si`.
+        assert_eq!(
+            normalize_library_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42&si=xyz&feature=share"),
+            Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ".into())
+        );
+
+        // Toggle favorite works even when matching a live URL carrying tracking params.
+        let mut favorites = Vec::new();
+        assert!(toggle_favorite(
+            &mut favorites,
+            "https://www.bilibili.com/video/BV16gUDzEEQo/?trackid=111",
+            None,
+            &history,
+            120
+        )
+        .unwrap());
+        assert!(!toggle_favorite(
+            &mut favorites,
+            "https://www.bilibili.com/video/BV16gUDzEEQo/?trackid=222&vd_source=333",
+            None,
+            &history,
+            121
+        )
+        .unwrap());
+        assert!(favorites.is_empty());
     }
 }

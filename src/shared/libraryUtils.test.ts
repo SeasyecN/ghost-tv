@@ -25,6 +25,18 @@ describe("libraryUtils", () => {
       ),
     ).toBe(true);
     expect(
+      isFavoriteUrl(
+        favorites,
+        "https://www.bilibili.com/video/BV1xx411c7mD?t=10&trackid=abc&vd_source=xyz",
+      ),
+    ).toBe(true);
+    expect(
+      isFavoriteUrl(
+        favorites,
+        "https://www.bilibili.com/video/BV1xx411c7mD?p=2&vd_source=xyz",
+      ),
+    ).toBe(false);
+    expect(
       isFavoriteUrl(favorites, "https://www.youtube.com/watch?v=abc"),
     ).toBe(false);
   });

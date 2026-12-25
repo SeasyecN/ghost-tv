@@ -1,20 +1,61 @@
 import type { LibraryItem } from "./types";
 
+const VOLATILE_QUERY_PARAMS = new Set([
+  "t",
+  "time_continue",
+  "start",
+  "spm_id_from",
+  "vd_source",
+  "trackid",
+  "share_source",
+  "share_medium",
+  "share_plat",
+  "share_session_id",
+  "share_tag",
+  "bbid",
+  "ts",
+  "feature",
+  "pp",
+  "si",
+]);
+
 export function stripUrlFragment(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   const idx = trimmed.indexOf("#");
   return idx === -1 ? trimmed : trimmed.slice(0, idx);
 }
 
+export function normalizeLibraryUrlKey(rawUrl: string): string {
+  const withoutFrag = stripUrlFragment(rawUrl);
+  if (!withoutFrag) {
+    return "";
+  }
+  const qIdx = withoutFrag.indexOf("?");
+  if (qIdx === -1) {
+    return withoutFrag;
+  }
+  const base = withoutFrag.slice(0, qIdx);
+  const query = withoutFrag.slice(qIdx + 1);
+  const kept = query.split("&").filter((pair) => {
+    if (!pair) {
+      return false;
+    }
+    const eqIdx = pair.indexOf("=");
+    const key = eqIdx === -1 ? pair : pair.slice(0, eqIdx);
+    return !VOLATILE_QUERY_PARAMS.has(key);
+  });
+  return kept.length === 0 ? base : `${base}?${kept.join("&")}`;
+}
+
 export function isFavoriteUrl(
   favorites: readonly LibraryItem[],
   rawUrl: string,
 ): boolean {
-  const target = stripUrlFragment(rawUrl);
+  const target = normalizeLibraryUrlKey(rawUrl);
   if (!target) {
     return false;
   }
-  return favorites.some((item) => stripUrlFragment(item.url) === target);
+  return favorites.some((item) => normalizeLibraryUrlKey(item.url) === target);
 }
 
 export function formatRelativeTime(
