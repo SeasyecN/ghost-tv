@@ -30,11 +30,18 @@ import {
   type AppStateSnapshot,
   type BrowserExtensionTarget,
 } from "../shared/types";
+import {
+  buildLocalResumeKey,
+  formatResumeTime,
+  loadLocalResumeTime,
+  saveLocalResumeTime,
+} from "./localResume";
 import "./player.css";
 
 interface LocalMedia {
   url: string;
   name: string;
+  resumeKey: string;
 }
 
 const SITE_DESCRIPTIONS: Record<string, string> = {
@@ -53,9 +60,12 @@ export function PlayerApp() {
   const [dragging, setDragging] = useState(false);
   const [localMedia, setLocalMedia] = useState<LocalMedia | null>(null);
   const [playbackRate, setPlaybackRate] = useState(1);
+  const [resumeHint, setResumeHint] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const lastSavedAtRef = useRef<number>(0);
+  const appliedResumeKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -89,8 +99,42 @@ export function PlayerApp() {
       URL.revokeObjectURL(localMedia.url);
     }
     const blobUrl = URL.createObjectURL(file);
-    setLocalMedia({ url: blobUrl, name: file.name });
+    const resumeKey = buildLocalResumeKey(file);
+    appliedResumeKeyRef.current = null;
+    lastSavedAtRef.current = 0;
+    setResumeHint(null);
+    setLocalMedia({ url: blobUrl, name: file.name, resumeKey });
     setPlaybackRate(1);
+  }
+
+  function handleLocalLoadedMetadata() {
+    const video = videoRef.current;
+    if (!video || !localMedia || appliedResumeKeyRef.current === localMedia.resumeKey) {
+      return;
+    }
+    appliedResumeKeyRef.current = localMedia.resumeKey;
+    const savedTime = loadLocalResumeTime(localMedia.resumeKey);
+    if (savedTime === null) {
+      return;
+    }
+    if (Number.isFinite(video.duration) && savedTime < video.duration - 3) {
+      video.currentTime = savedTime;
+      setResumeHint(`已续播 ${formatResumeTime(savedTime)}`);
+      window.setTimeout(() => setResumeHint(null), 2600);
+    }
+  }
+
+  function persistLocalProgress(force: boolean) {
+    const video = videoRef.current;
+    if (!video || !localMedia) {
+      return;
+    }
+    const now = Date.now();
+    if (!force && now - lastSavedAtRef.current < 2000) {
+      return;
+    }
+    lastSavedAtRef.current = now;
+    saveLocalResumeTime(localMedia.resumeKey, video.currentTime, video.duration);
   }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -174,19 +218,26 @@ export function PlayerApp() {
           src={localMedia.url}
           controls
           autoPlay
+          onLoadedMetadata={handleLocalLoadedMetadata}
+          onTimeUpdate={() => persistLocalProgress(false)}
+          onPause={() => persistLocalProgress(true)}
+          onEnded={() => persistLocalProgress(true)}
         />
         <div className="local-overlay">
           <div className="local-top">
             <button
               type="button"
               className="local-btn"
-              onClick={() => setLocalMedia(null)}
+              onClick={() => {
+                persistLocalProgress(true);
+                setLocalMedia(null);
+              }}
             >
               <ArrowLeft size={13} />
               返回
             </button>
             <span className="local-filename" title={localMedia.name}>
-              {localMedia.name}
+              {resumeHint ? `${localMedia.name} · ${resumeHint}` : localMedia.name}
             </span>
             <button type="button" className="local-btn" onClick={cycleSpeed}>
               {playbackRate}x
@@ -352,6 +403,9 @@ export function PlayerApp() {
           <kbd>{state.hotkeys.bossKey || "已禁用"}</kbd> 老板键
         </span>
         <span className="hotkey-pill">
+          <kbd>{state.hotkeys.cycleCorner || "已禁用"}</kbd> 四角瞬移
+        </span>
+        <span className="hotkey-pill">
           <kbd>{state.hotkeys.playClipboard || "已禁用"}</kbd> 播剪贴板
         </span>
         <span className="hotkey-pill">
@@ -359,6 +413,12 @@ export function PlayerApp() {
         </span>
         <span className="hotkey-pill">
           <kbd>{state.hotkeys.togglePureMode || "已禁用"}</kbd> 纯净模式
+        </span>
+        <span className="hotkey-pill">
+          <kbd>{state.hotkeys.toggleDanmaku || "已禁用"}</kbd> 弹幕开关
+        </span>
+        <span className="hotkey-pill">
+          <kbd>{state.hotkeys.toggleMute || "已禁用"}</kbd> 静音切换
         </span>
         <span className="hotkey-pill">
           <Upload size={11} /> 支持直接拖入本地视频
