@@ -1,14 +1,16 @@
-import { updateSettings } from "../../shared/tauri";
+import { setAutostart, updateSettings } from "../../shared/tauri";
 import type { AppStateSnapshot } from "../../shared/types";
 
 interface OverlaySettingsPanelProps {
   state: AppStateSnapshot;
   onStateChange: (snapshot: AppStateSnapshot) => void;
+  onNotice?: (message: string | null) => void;
 }
 
 export function OverlaySettingsPanel({
   state,
   onStateChange,
+  onNotice,
 }: OverlaySettingsPanelProps) {
   return (
     <section className="panel">
@@ -172,6 +174,53 @@ export function OverlaySettingsPanel({
           onClick={() =>
             void updateSettings({
               bossPauseMedia: !state.bossPauseMedia,
+            }).then(onStateChange)
+          }
+        />
+      </div>
+
+      <div className="control-row">
+        <div className="control-label">
+          <span>开机自动启动</span>
+          <span className="control-sub">
+            写入当前用户启动项（HKCU Run，免管理员权限）
+          </span>
+        </div>
+        <button
+          type="button"
+          aria-label="切换开机自动启动"
+          className={`switch ${state.autostart ? "on" : ""}`}
+          onClick={() => {
+            onNotice?.(null);
+            void setAutostart(!state.autostart)
+              .then(onStateChange)
+              .catch((err) => {
+                onNotice?.(
+                  typeof err === "string"
+                    ? err
+                    : err instanceof Error
+                      ? err.message
+                      : "更新开机自启设置失败，请稍后重试。",
+                );
+              });
+          }}
+        />
+      </div>
+
+      <div className="control-row">
+        <div className="control-label">
+          <span>启动时记住穿透锁定状态</span>
+          <span className="control-sub">
+            下次启动自动恢复退出前是否处于鼠标穿透锁定（可在托盘随时解锁）
+          </span>
+        </div>
+        <button
+          type="button"
+          aria-label="切换启动时记住穿透锁定状态"
+          className={`switch ${state.rememberClickThrough ? "on" : ""}`}
+          onClick={() =>
+            void updateSettings({
+              rememberClickThrough: !state.rememberClickThrough,
             }).then(onStateChange)
           }
         />

@@ -111,7 +111,11 @@ export function ChromeApp() {
           </div>
 
           <div className="drawer-grid">
-            <OverlaySettingsPanel state={state} onStateChange={setState} />
+            <OverlaySettingsPanel
+              state={state}
+              onStateChange={setState}
+              onNotice={setNotice}
+            />
             <HotkeyRecorderPanel
               hotkeys={state.hotkeys}
               hotkeyWarnings={state.hotkeyWarnings}

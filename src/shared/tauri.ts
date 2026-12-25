@@ -87,6 +87,15 @@ export async function updateSettings(
   return invoke<AppStateSnapshot>("update_settings", { patch });
 }
 
+export async function setAutostart(
+  enabled: boolean,
+): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return { ...DEFAULT_APP_STATE, autostart: enabled };
+  }
+  return invoke<AppStateSnapshot>("set_autostart", { enabled });
+}
+
 export async function updateHotkeys(
   hotkeys: HotkeyMap,
 ): Promise<AppStateSnapshot> {

@@ -28,6 +28,8 @@ export interface AppStateSnapshot {
   favorites: LibraryItem[];
   isLocalStage: boolean;
   clickThrough: boolean;
+  rememberClickThrough: boolean;
+  autostart: boolean;
   pureMode: boolean;
   memorySaver: boolean;
   cursorDodge: boolean;
@@ -55,6 +57,7 @@ export interface SettingsPatch {
   dodgeOpacity?: number;
   cursorDodge?: boolean;
   restoreGameFocus?: boolean;
+  rememberClickThrough?: boolean;
   pureMode?: boolean;
   memorySaver?: boolean;
   edgeSnap?: boolean;
@@ -103,6 +106,8 @@ export const DEFAULT_APP_STATE: AppStateSnapshot = {
   favorites: [],
   isLocalStage: true,
   clickThrough: false,
+  rememberClickThrough: false,
+  autostart: false,
   pureMode: true,
   memorySaver: true,
   cursorDodge: true,
