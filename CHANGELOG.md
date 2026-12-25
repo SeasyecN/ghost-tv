@@ -2,6 +2,14 @@
 
 All notable changes to **GhostTV** are documented in this file.
 
+## v0.5.0 (2026-12-25)
+
+### 亮点摘要 / Highlights
+- **Windows 开机自启（零额外依赖）& 记住穿透锁定状态**：新增 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\GhostTV` 写入/移除（免管理员权限、启动时同步注册表实时状态、失败明确报错而不静默翻开开关），并新增默认关闭的「启动时记住穿透锁定状态」（仅在启用且状态变更时落盘，系统托盘始终可随时解锁）。
+- **多显示器目标屏幕切换**：`ghost-core::layout` 新增 `center_window_on_monitor`（兼容负坐标与超大窗口钳制）与 `find_current_monitor_index`（中心包含 → 最大重叠 → 最近中心距）；设置抽屉新增「目标显示器」药丸与刷新按钮一键居中移屏，托盘菜单新增动态「移至下一块屏幕」避免热插拔导致菜单索引失效。
+- **零依赖中英文 i18n 资源层与实时切换（`zh-CN` / `en-US`）**：新增 `Locale` 配置（持久化于 `config.json`，兼容旧配置默认简体中文）、Rust `src-tauri/src/i18n.rs` 与类型化前端词典 `src/shared/i18n.ts`（含键一致性单测）；设置面板顶部提供并排 `中文 | English` 切换，实时刷新顶栏、抽屉、首页、托盘菜单与 tooltip、OSD Toast（含注入桥 `setLocale`）、显示器标签、扩展安装提示及 IPC 错误文案。
+- **Autostart, Remember Click-Through, Multi-Monitor Switcher & Bilingual i18n**: Added zero-dependency Windows `HKCU\...\Run` autostart with explicit error feedback and opt-in `rememberClickThrough` startup lock restore; added pure-Rust multi-monitor placement, `get_monitors`/`move_to_monitor` IPC, settings switcher, and dynamic tray "Move to Next Display"; added zero-dependency `zh-CN` / `en-US` localization across the UI, tray menu (live `set_text`), OSD toasts (bridge `setLocale`), display labels, extension installer, and IPC errors with key-parity tests.
+
 ## v0.4.0 (2026-12-25)
 
 ### 亮点摘要 / Highlights
