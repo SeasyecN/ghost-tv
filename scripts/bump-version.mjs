@@ -128,6 +128,13 @@ function assertConsistent(entries, expectedVersion) {
   return baseline;
 }
 
+function hasChangelogSection(version) {
+  const raw = readFileSync(resolve(rootDir, "CHANGELOG.md"), "utf8");
+  const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`^##\\s+\\[?v?${escaped}\\]?(?:\\s|\\(|$)`, "m");
+  return re.test(raw);
+}
+
 const args = process.argv.slice(2);
 if (args.length !== 1) {
   console.error("Usage: pnpm bump <x.y.z> | pnpm bump --check");
@@ -138,7 +145,12 @@ const mode = args[0];
 if (mode === "--check") {
   const entries = collectVersions();
   const version = assertConsistent(entries);
-  console.log(`[ghost-tv] All ${entries.length} version files match: ${version}`);
+  if (!hasChangelogSection(version)) {
+    throw new Error(`Missing "## v${version}" section in CHANGELOG.md`);
+  }
+  console.log(
+    `[ghost-tv] All ${entries.length} version files and CHANGELOG.md match: ${version}`,
+  );
   process.exit(0);
 }
 
