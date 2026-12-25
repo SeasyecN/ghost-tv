@@ -1,13 +1,14 @@
+use crate::i18n;
 use crate::navigation::{eval_stage, show_stage_toast};
 use crate::overlay::webview_memory::{resume_webview, suspend_webview};
 use crate::state::{
-    emit_state, AppState, MonitorInfo, WebviewSlot, CHROME_WEBVIEW_LABEL, MAIN_WINDOW_LABEL,
-    STAGE_WEBVIEW_LABEL,
+    emit_state, locale_of, AppState, MonitorInfo, WebviewSlot, CHROME_WEBVIEW_LABEL,
+    MAIN_WINDOW_LABEL, STAGE_WEBVIEW_LABEL,
 };
 use ghost_core::config::{step_opacity, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH};
 use ghost_core::layout::{
     center_window_on_monitor, compute_dual_layout, find_current_monitor_index,
-    next_corner_position, snap_window_to_monitor, Corner, IntRect, LayoutMode,
+    next_corner_position, snap_window_to_monitor, IntRect, LayoutMode,
 };
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -129,7 +130,7 @@ pub(crate) fn apply_click_through(app: &AppHandle, enabled: bool, show_toast_if_
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
-    let (changed, should_save_lock, unlock_combo) = {
+    let (changed, should_save_lock, unlock_combo, locale) = {
         let mut rt = state.runtime.lock().expect("runtime lock");
         let changed = rt.click_through != enabled;
         let should_save_lock =
@@ -145,6 +146,7 @@ pub(crate) fn apply_click_through(app: &AppHandle, enabled: bool, show_toast_if_
             changed,
             should_save_lock,
             rt.config.hotkeys.toggle_click_through.clone(),
+            rt.config.locale,
         )
     };
     if should_save_lock {
@@ -161,13 +163,9 @@ pub(crate) fn apply_click_through(app: &AppHandle, enabled: bool, show_toast_if_
 
     if show_toast_if_changed && changed {
         if enabled {
-            if unlock_combo.trim().is_empty() {
-                show_stage_toast(app, "已锁定穿透（可在托盘菜单解锁）");
-            } else {
-                show_stage_toast(app, &format!("已锁定穿透（按 {unlock_combo} 解锁）"));
-            }
+            show_stage_toast(app, &i18n::toast_locked(locale, &unlock_combo));
         } else {
-            show_stage_toast(app, "已切回交互模式");
+            show_stage_toast(app, i18n::toast_unlocked(locale));
         }
     }
 }
@@ -303,11 +301,11 @@ pub(crate) fn adjust_opacity(app: &AppHandle, delta: f64) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
-    let next_opacity = {
+    let (next_opacity, locale) = {
         let mut rt = state.runtime.lock().expect("runtime lock");
         rt.config.opacity = step_opacity(rt.config.opacity, delta);
         rt.config.dodge_opacity = rt.config.dodge_opacity.min(rt.config.opacity);
-        rt.config.opacity
+        (rt.config.opacity, rt.config.locale)
     };
 
     if let Some(window) = app.get_window(MAIN_WINDOW_LABEL) {
@@ -319,7 +317,7 @@ pub(crate) fn adjust_opacity(app: &AppHandle, delta: f64) {
     emit_state(app);
     show_stage_toast(
         app,
-        &format!("透明度 {}%", (next_opacity * 100.0).round() as i32),
+        &i18n::toast_opacity(locale, (next_opacity * 100.0).round() as i32),
     );
 }
 
@@ -446,22 +444,17 @@ pub(crate) fn cycle_window_corner(app: &AppHandle) {
 
     let scale = window.scale_factor().unwrap_or(1.0);
     let logical_size = inner_size.to_logical::<f64>(scale);
-    {
+    let locale = {
         let mut rt = state.runtime.lock().expect("runtime lock");
         rt.config.geometry.x = Some((nx as f64 / scale).round() as i32);
         rt.config.geometry.y = Some((ny as f64 / scale).round() as i32);
         rt.config.geometry.width = logical_size.width.max(MIN_WINDOW_WIDTH);
         rt.config.geometry.height = logical_size.height.max(MIN_WINDOW_HEIGHT);
-    }
+        rt.config.locale
+    };
     state.save_config();
 
-    let corner_label = match corner {
-        Corner::TopRight => "右上角",
-        Corner::BottomRight => "右下角",
-        Corner::BottomLeft => "左下角",
-        Corner::TopLeft => "左上角",
-    };
-    show_stage_toast(app, &format!("已切换至{corner_label}"));
+    show_stage_toast(app, &i18n::toast_corner(locale, corner));
 }
 
 pub(crate) fn list_monitors(app: &AppHandle) -> Vec<MonitorInfo> {
@@ -507,6 +500,7 @@ pub(crate) fn list_monitors(app: &AppHandle) -> Vec<MonitorInfo> {
         _ => None,
     };
 
+    let locale = locale_of(app);
     monitors
         .iter()
         .enumerate()
@@ -519,10 +513,9 @@ pub(crate) fn list_monitors(app: &AppHandle) -> Vec<MonitorInfo> {
             );
             let is_primary = primary_sig == Some(sig);
             let size = mon.size();
-            let suffix = if is_primary { "（主屏）" } else { "" };
             MonitorInfo {
                 index,
-                label: format!("显示器 {} · {}×{}{}", index + 1, size.width, size.height, suffix),
+                label: i18n::monitor_label(locale, index, size.width, size.height, is_primary),
                 width: size.width,
                 height: size.height,
                 scale_factor: mon.scale_factor(),
@@ -535,21 +528,22 @@ pub(crate) fn list_monitors(app: &AppHandle) -> Vec<MonitorInfo> {
 
 /// Must run strictly on the main thread.
 pub(crate) fn move_window_to_monitor(app: &AppHandle, index: usize) -> Result<Vec<MonitorInfo>, String> {
+    let locale = locale_of(app);
     let Some(window) = app.get_window(MAIN_WINDOW_LABEL) else {
-        return Err("主窗口尚未就绪。".into());
+        return Err(i18n::err_window_not_ready(locale).into());
     };
     let Some(state) = app.try_state::<AppState>() else {
-        return Err("应用状态尚未就绪。".into());
+        return Err(i18n::err_state_not_ready(locale).into());
     };
     let monitors = window
         .available_monitors()
-        .map_err(|_| "获取显示器列表失败，请稍后重试。".to_string())?;
+        .map_err(|_| i18n::err_list_monitors(locale).to_string())?;
     let Some(target) = monitors.get(index) else {
-        return Err("目标显示器已断开或不存在，请刷新列表后重试。".into());
+        return Err(i18n::err_monitor_missing(locale).into());
     };
     let outer_size = window
         .outer_size()
-        .map_err(|_| "读取窗口尺寸失败，请稍后重试。".to_string())?;
+        .map_err(|_| i18n::err_outer_size(locale).to_string())?;
 
     let work = target.work_area();
     let mon_rect = IntRect {
@@ -565,7 +559,7 @@ pub(crate) fn move_window_to_monitor(app: &AppHandle, index: usize) -> Result<Ve
     state.snapping.store(true, Ordering::Relaxed);
     let move_res = window.set_position(PhysicalPosition::new(nx, ny));
     state.snapping.store(false, Ordering::Relaxed);
-    move_res.map_err(|_| "移动窗口到目标显示器失败。".to_string())?;
+    move_res.map_err(|_| i18n::err_move_monitor(locale).to_string())?;
 
     if let Ok(inner_size) = window.inner_size() {
         let scale = window.scale_factor().unwrap_or(target.scale_factor());
@@ -580,15 +574,16 @@ pub(crate) fn move_window_to_monitor(app: &AppHandle, index: usize) -> Result<Ve
         state.save_config();
     }
 
-    show_stage_toast(app, &format!("已移至显示器 {}", index + 1));
+    show_stage_toast(app, &i18n::toast_moved_monitor(locale, index));
     Ok(list_monitors(app))
 }
 
 /// Must run strictly on the main thread.
 pub(crate) fn cycle_window_monitor(app: &AppHandle) {
+    let locale = locale_of(app);
     let monitors = list_monitors(app);
     if monitors.len() < 2 {
-        show_stage_toast(app, "当前仅检测到 1 台显示器");
+        show_stage_toast(app, i18n::toast_single_monitor(locale));
         return;
     }
     let current = monitors.iter().position(|m| m.is_current).unwrap_or(0);

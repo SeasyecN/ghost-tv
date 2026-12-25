@@ -2,15 +2,17 @@ use crate::autostart;
 use crate::extension_installer;
 use crate::handoff;
 use crate::hotkeys::HotkeyRegistry;
+use crate::i18n;
 use crate::navigation::{
-    eval_stage, navigate_stage_on_main, now_unix_secs, open_from_clipboard,
+    eval_stage, navigate_stage_on_main, now_unix_secs, open_from_clipboard, sync_stage_locale,
     sync_stage_memory_saver, sync_stage_pure_mode,
 };
 use crate::overlay::webview_memory::set_memory_usage_low;
 use crate::state::{
-    emit_state, run_on_main_sync, AppState, AppStateSnapshot, MonitorInfo, PairingInfo,
+    emit_state, locale_of, run_on_main_sync, AppState, AppStateSnapshot, MonitorInfo, PairingInfo,
     SettingsPatch, MAIN_WINDOW_LABEL, STAGE_WEBVIEW_LABEL,
 };
+use crate::tray::update_tray_locale;
 use crate::window_ops::{
     apply_click_through, hide_main_window, list_monitors, move_window_to_monitor,
     reset_window_position, sync_dual_webview_layout,
@@ -59,10 +61,11 @@ pub fn set_drawer_open(app: AppHandle, open: bool) -> AppStateSnapshot {
 #[tauri::command]
 pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot {
     let state = app.state::<AppState>();
-    let (pure_changed, memory_saver_changed) = {
+    let (pure_changed, memory_saver_changed, locale_changed) = {
         let mut rt = state.runtime.lock().expect("runtime lock");
         let prev_pure = rt.config.pure_mode;
         let prev_memory_saver = rt.config.memory_saver;
+        let prev_locale = rt.config.locale;
         if let Some(v) = patch.opacity {
             rt.config.opacity = v;
         }
@@ -80,6 +83,9 @@ pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot
             if v {
                 rt.config.last_click_through = rt.click_through;
             }
+        }
+        if let Some(v) = patch.locale {
+            rt.config.locale = v;
         }
         if let Some(v) = patch.pure_mode {
             rt.config.pure_mode = v;
@@ -100,6 +106,7 @@ pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot
         (
             (prev_pure != rt.config.pure_mode).then_some(rt.config.pure_mode),
             (prev_memory_saver != rt.config.memory_saver).then_some(rt.config.memory_saver),
+            (prev_locale != rt.config.locale).then_some(rt.config.locale),
         )
     };
 
@@ -117,6 +124,10 @@ pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot
         }
         sync_stage_memory_saver(&app, memory_saver);
     }
+    if let Some(locale) = locale_changed {
+        update_tray_locale(&app, locale);
+        sync_stage_locale(&app, locale);
+    }
     state.save_config();
     emit_state(&app);
     state.snapshot()
@@ -124,7 +135,8 @@ pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot
 
 #[tauri::command]
 pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<AppStateSnapshot, String> {
-    autostart::set_enabled(enabled)?;
+    let locale = locale_of(&app);
+    autostart::set_enabled(enabled).map_err(|msg| i18n::err_autostart(locale, &msg))?;
     let state = app.state::<AppState>();
     {
         let mut rt = state.runtime.lock().expect("runtime lock");
@@ -184,7 +196,7 @@ pub fn regenerate_pairing_token(app: AppHandle) -> Result<PairingInfo, String> {
         (rt.pairing_token_path.clone(), rt.handoff_port_conflict)
     };
     let next_token = handoff::regenerate_pairing_token(&token_path)
-        .map_err(|_| "重新生成配对密钥失败，请检查本地应用目录权限。".to_string())?;
+        .map_err(|_| i18n::err_regen_pairing(locale_of(&app)).to_string())?;
     state.handoff_auth.set_token(next_token.clone());
     extension_installer::sync_extension_pairing_if_installed(&app, &next_token);
     Ok(PairingInfo {
@@ -216,7 +228,7 @@ pub fn stage_media_action(app: AppHandle, action: String) -> Result<(), String> 
         ),
         "reload" => eval_stage(&app, "window.location.reload();"),
         "back" => eval_stage(&app, "window.history.back();"),
-        _ => return Err("不支持的播放控制操作。".into()),
+        _ => return Err(i18n::err_unsupported_media_action(locale_of(&app)).into()),
     }
     Ok(())
 }
@@ -247,7 +259,8 @@ pub async fn install_browser_extension(
     browser: String,
 ) -> Result<extension_installer::ExtensionInstallResult, String> {
     let token = app.state::<AppState>().handoff_auth.token();
-    extension_installer::install_browser_extension_impl(&app, &browser, &token)
+    let locale = locale_of(&app);
+    extension_installer::install_browser_extension_impl(&app, &browser, &token, locale)
 }
 
 #[tauri::command]

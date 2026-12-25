@@ -1,6 +1,7 @@
 use crate::handoff::HandoffAuth;
+use crate::i18n;
 use crate::overlay::{OverlayControl, OverlayEngine};
-use ghost_core::config::{GhostConfig, HotkeyMap};
+use ghost_core::config::{GhostConfig, HotkeyMap, Locale};
 use ghost_core::library::LibraryItem;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -29,6 +30,7 @@ pub struct AppStateSnapshot {
     pub click_through: bool,
     pub remember_click_through: bool,
     pub autostart: bool,
+    pub locale: Locale,
     pub restore_game_focus: bool,
     pub pure_mode: bool,
     pub memory_saver: bool,
@@ -74,6 +76,7 @@ pub struct SettingsPatch {
     pub cursor_dodge: Option<bool>,
     pub restore_game_focus: Option<bool>,
     pub remember_click_through: Option<bool>,
+    pub locale: Option<Locale>,
     pub pure_mode: Option<bool>,
     pub memory_saver: Option<bool>,
     pub edge_snap: Option<bool>,
@@ -224,6 +227,7 @@ impl AppState {
             click_through: rt.click_through,
             remember_click_through: rt.config.remember_click_through,
             autostart: rt.autostart,
+            locale: rt.config.locale,
             restore_game_focus: rt.config.restore_game_focus,
             pure_mode: rt.config.pure_mode,
             memory_saver: rt.config.memory_saver,
@@ -254,6 +258,13 @@ impl AppState {
         }
     }
 
+    pub(crate) fn current_locale(&self) -> Locale {
+        self.runtime
+            .lock()
+            .map(|rt| rt.config.locale)
+            .unwrap_or(Locale::ZhCn)
+    }
+
     pub(crate) fn save_config(&self) {
         if let Ok(rt) = self.runtime.lock() {
             let _ = rt.config.save_to_path(&rt.config_path);
@@ -261,20 +272,27 @@ impl AppState {
     }
 }
 
+pub(crate) fn locale_of(app: &AppHandle) -> Locale {
+    app.try_state::<AppState>()
+        .map(|s| s.current_locale())
+        .unwrap_or(Locale::ZhCn)
+}
+
 pub(crate) fn run_on_main_sync<T, F>(app: &AppHandle, work: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce(&AppHandle) -> T + Send + 'static,
 {
+    let locale = locale_of(app);
     let (tx, rx) = std::sync::mpsc::sync_channel::<T>(1);
     let handle = app.clone();
     app.run_on_main_thread(move || {
         let result = work(&handle);
         let _ = tx.send(result);
     })
-    .map_err(|_| "操作分发失败，请稍后重试。".to_string())?;
+    .map_err(|_| i18n::err_dispatch_failed(locale).to_string())?;
     rx.recv_timeout(MAIN_THREAD_DISPATCH_TIMEOUT)
-        .map_err(|_| "操作响应超时，请稍后重试。".to_string())
+        .map_err(|_| i18n::err_dispatch_timeout(locale).to_string())
 }
 
 pub(crate) fn emit_state(app: &AppHandle) {

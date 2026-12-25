@@ -1,22 +1,49 @@
 use crate::hotkeys::HotkeyAction;
+use crate::i18n::tray_labels;
 use crate::navigation::handle_hotkey;
 use crate::window_ops::{
     cycle_window_monitor, reset_window_position, show_main_window, toggle_boss_visibility,
 };
-use tauri::menu::{MenuBuilder, MenuItemBuilder};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use ghost_core::config::Locale;
+use tauri::menu::{MenuBuilder, MenuItem, MenuItemBuilder};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, Wry};
 
-pub(crate) fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
-    let toggle_show = MenuItemBuilder::with_id("toggle_show", "显示 / 隐藏 GhostTV").build(app)?;
-    let toggle_ghost =
-        MenuItemBuilder::with_id("toggle_ghost", "切换鼠标穿透锁定").build(app)?;
-    let toggle_pure = MenuItemBuilder::with_id("toggle_pure", "切换纯净小电视模式").build(app)?;
-    let cycle_corner =
-        MenuItemBuilder::with_id("cycle_corner", "切换四角位置").build(app)?;
-    let next_monitor =
-        MenuItemBuilder::with_id("next_monitor", "移至下一块屏幕").build(app)?;
-    let reset_pos = MenuItemBuilder::with_id("reset_pos", "重置窗口位置与尺寸").build(app)?;
-    let quit = MenuItemBuilder::with_id("quit", "退出 GhostTV").build(app)?;
+pub(crate) struct TrayMenuHandles {
+    toggle_show: MenuItem<Wry>,
+    toggle_ghost: MenuItem<Wry>,
+    toggle_pure: MenuItem<Wry>,
+    cycle_corner: MenuItem<Wry>,
+    next_monitor: MenuItem<Wry>,
+    reset_pos: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+    tray: TrayIcon<Wry>,
+}
+
+pub(crate) fn update_tray_locale(app: &AppHandle, locale: Locale) {
+    let Some(handles) = app.try_state::<TrayMenuHandles>() else {
+        return;
+    };
+    let labels = tray_labels(locale);
+    let _ = handles.toggle_show.set_text(labels.toggle_show);
+    let _ = handles.toggle_ghost.set_text(labels.toggle_ghost);
+    let _ = handles.toggle_pure.set_text(labels.toggle_pure);
+    let _ = handles.cycle_corner.set_text(labels.cycle_corner);
+    let _ = handles.next_monitor.set_text(labels.next_monitor);
+    let _ = handles.reset_pos.set_text(labels.reset_pos);
+    let _ = handles.quit.set_text(labels.quit);
+    let _ = handles.tray.set_tooltip(Some(labels.tooltip));
+}
+
+pub(crate) fn setup_tray(app: &tauri::App, locale: Locale) -> tauri::Result<()> {
+    let labels = tray_labels(locale);
+    let toggle_show = MenuItemBuilder::with_id("toggle_show", labels.toggle_show).build(app)?;
+    let toggle_ghost = MenuItemBuilder::with_id("toggle_ghost", labels.toggle_ghost).build(app)?;
+    let toggle_pure = MenuItemBuilder::with_id("toggle_pure", labels.toggle_pure).build(app)?;
+    let cycle_corner = MenuItemBuilder::with_id("cycle_corner", labels.cycle_corner).build(app)?;
+    let next_monitor = MenuItemBuilder::with_id("next_monitor", labels.next_monitor).build(app)?;
+    let reset_pos = MenuItemBuilder::with_id("reset_pos", labels.reset_pos).build(app)?;
+    let quit = MenuItemBuilder::with_id("quit", labels.quit).build(app)?;
 
     let menu = MenuBuilder::new(app)
         .items(&[
@@ -32,7 +59,7 @@ pub(crate) fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
         .build()?;
 
     let mut tray_builder = TrayIconBuilder::with_id("ghost-tv-tray")
-        .tooltip("GhostTV — 悬浮小电视")
+        .tooltip(labels.tooltip)
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "toggle_show" => toggle_boss_visibility(app),
@@ -59,6 +86,16 @@ pub(crate) fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
         tray_builder = tray_builder.icon(icon.clone());
     }
 
-    tray_builder.build(app)?;
+    let tray = tray_builder.build(app)?;
+    app.manage(TrayMenuHandles {
+        toggle_show,
+        toggle_ghost,
+        toggle_pure,
+        cycle_corner,
+        next_monitor,
+        reset_pos,
+        quit,
+        tray,
+    });
     Ok(())
 }

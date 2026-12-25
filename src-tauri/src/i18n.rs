@@ -1,0 +1,295 @@
+//! Lightweight zero-dependency localization helpers for tray menus, OSD toasts,
+//! monitor labels, and IPC error strings (`zh-CN` / `en-US`).
+
+use ghost_core::config::Locale;
+use ghost_core::layout::Corner;
+
+pub(crate) struct TrayLabels {
+    pub(crate) toggle_show: &'static str,
+    pub(crate) toggle_ghost: &'static str,
+    pub(crate) toggle_pure: &'static str,
+    pub(crate) cycle_corner: &'static str,
+    pub(crate) next_monitor: &'static str,
+    pub(crate) reset_pos: &'static str,
+    pub(crate) quit: &'static str,
+    pub(crate) tooltip: &'static str,
+}
+
+pub(crate) fn tray_labels(locale: Locale) -> TrayLabels {
+    match locale {
+        Locale::ZhCn => TrayLabels {
+            toggle_show: "显示 / 隐藏 GhostTV",
+            toggle_ghost: "切换鼠标穿透锁定",
+            toggle_pure: "切换纯净小电视模式",
+            cycle_corner: "切换四角位置",
+            next_monitor: "移至下一块屏幕",
+            reset_pos: "重置窗口位置与尺寸",
+            quit: "退出 GhostTV",
+            tooltip: "GhostTV — 悬浮小电视",
+        },
+        Locale::EnUs => TrayLabels {
+            toggle_show: "Show / Hide GhostTV",
+            toggle_ghost: "Toggle Click-Through Lock",
+            toggle_pure: "Toggle Pure TV Mode",
+            cycle_corner: "Cycle Corner Position",
+            next_monitor: "Move to Next Display",
+            reset_pos: "Reset Window Position & Size",
+            quit: "Quit GhostTV",
+            tooltip: "GhostTV — Floating Mini-TV",
+        },
+    }
+}
+
+pub(crate) fn toast_locked(locale: Locale, unlock_combo: &str) -> String {
+    let trimmed = unlock_combo.trim();
+    match locale {
+        Locale::ZhCn => {
+            if trimmed.is_empty() {
+                "已锁定穿透（可在托盘菜单解锁）".into()
+            } else {
+                format!("已锁定穿透（按 {trimmed} 解锁）")
+            }
+        }
+        Locale::EnUs => {
+            if trimmed.is_empty() {
+                "Click-through locked (unlock from tray)".into()
+            } else {
+                format!("Click-through locked ({trimmed} to unlock)")
+            }
+        }
+    }
+}
+
+pub(crate) fn toast_unlocked(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "已切回交互模式",
+        Locale::EnUs => "Interactive mode enabled",
+    }
+}
+
+pub(crate) fn toast_opacity(locale: Locale, percent: i32) -> String {
+    match locale {
+        Locale::ZhCn => format!("透明度 {percent}%"),
+        Locale::EnUs => format!("Opacity {percent}%"),
+    }
+}
+
+pub(crate) fn toast_corner(locale: Locale, corner: Corner) -> String {
+    match locale {
+        Locale::ZhCn => {
+            let label = match corner {
+                Corner::TopRight => "右上角",
+                Corner::BottomRight => "右下角",
+                Corner::BottomLeft => "左下角",
+                Corner::TopLeft => "左上角",
+            };
+            format!("已切换至{label}")
+        }
+        Locale::EnUs => {
+            let label = match corner {
+                Corner::TopRight => "Top-Right",
+                Corner::BottomRight => "Bottom-Right",
+                Corner::BottomLeft => "Bottom-Left",
+                Corner::TopLeft => "Top-Left",
+            };
+            format!("Moved to {label}")
+        }
+    }
+}
+
+pub(crate) fn monitor_label(
+    locale: Locale,
+    index: usize,
+    width: u32,
+    height: u32,
+    is_primary: bool,
+) -> String {
+    match locale {
+        Locale::ZhCn => {
+            let suffix = if is_primary { "（主屏）" } else { "" };
+            format!("显示器 {} · {}×{}{}", index + 1, width, height, suffix)
+        }
+        Locale::EnUs => {
+            let suffix = if is_primary { " (Primary)" } else { "" };
+            format!("Display {} · {}×{}{}", index + 1, width, height, suffix)
+        }
+    }
+}
+
+pub(crate) fn toast_moved_monitor(locale: Locale, index: usize) -> String {
+    match locale {
+        Locale::ZhCn => format!("已移至显示器 {}", index + 1),
+        Locale::EnUs => format!("Moved to Display {}", index + 1),
+    }
+}
+
+pub(crate) fn toast_single_monitor(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "当前仅检测到 1 台显示器",
+        Locale::EnUs => "Only 1 display detected",
+    }
+}
+
+pub(crate) fn toast_opening_clipboard(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "正在打开剪贴板链接",
+        Locale::EnUs => "Opening clipboard URL",
+    }
+}
+
+pub(crate) fn toast_no_clipboard_url(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "剪贴板未检测到视频链接",
+        Locale::EnUs => "No video URL in clipboard",
+    }
+}
+
+pub(crate) fn err_no_clipboard_url(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "剪贴板中未检测到可播放的视频链接，请先复制视频/直播/自建媒体站链接或 BV 号。",
+        Locale::EnUs => "No playable URL found in clipboard. Copy a video, stream, self-hosted media URL, or BV ID first.",
+    }
+}
+
+pub(crate) fn err_unsupported_media_action(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "不支持的播放控制操作。",
+        Locale::EnUs => "Unsupported playback action.",
+    }
+}
+
+pub(crate) fn err_regen_pairing(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "重新生成配对密钥失败，请检查本地应用目录权限。",
+        Locale::EnUs => "Failed to regenerate pairing token. Check app data directory permissions.",
+    }
+}
+
+pub(crate) fn err_monitor_missing(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "目标显示器已断开或不存在，请刷新列表后重试。",
+        Locale::EnUs => "Target display is unavailable. Refresh the list and try again.",
+    }
+}
+
+pub(crate) fn err_list_monitors(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "获取显示器列表失败，请稍后重试。",
+        Locale::EnUs => "Failed to list displays. Please try again.",
+    }
+}
+
+pub(crate) fn err_move_monitor(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "移动窗口到目标显示器失败。",
+        Locale::EnUs => "Failed to move window to target display.",
+    }
+}
+
+pub(crate) fn err_window_not_ready(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "主窗口尚未就绪。",
+        Locale::EnUs => "Main window is not ready.",
+    }
+}
+
+pub(crate) fn err_state_not_ready(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "应用状态尚未就绪。",
+        Locale::EnUs => "Application state is not ready.",
+    }
+}
+
+pub(crate) fn err_outer_size(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "读取窗口尺寸失败，请稍后重试。",
+        Locale::EnUs => "Failed to read window size. Please try again.",
+    }
+}
+
+pub(crate) fn err_invalid_url(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "请输入有效的 http:// 或 https:// 地址。",
+        Locale::EnUs => "Please enter a valid http:// or https:// URL.",
+    }
+}
+
+pub(crate) fn err_only_http(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "仅支持 HTTP 和 HTTPS 视频链接。",
+        Locale::EnUs => "Only HTTP and HTTPS video URLs are supported.",
+    }
+}
+
+pub(crate) fn err_load_home(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "无法加载 GhostTV 首页。",
+        Locale::EnUs => "Failed to load GhostTV home screen.",
+    }
+}
+
+pub(crate) fn err_open_page(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "打开该视频页面失败。",
+        Locale::EnUs => "Failed to open video page.",
+    }
+}
+
+pub(crate) fn err_dispatch_timeout(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "操作响应超时，请稍后重试。",
+        Locale::EnUs => "Operation timed out. Please try again.",
+    }
+}
+
+pub(crate) fn err_dispatch_failed(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "操作分发失败，请稍后重试。",
+        Locale::EnUs => "Failed to dispatch operation. Please try again.",
+    }
+}
+
+pub(crate) fn err_autostart(locale: Locale, msg: &str) -> String {
+    if locale == Locale::ZhCn {
+        return msg.to_string();
+    }
+    match msg {
+        "无法解析当前程序路径。" => "Unable to resolve current executable path.".into(),
+        "当前程序路径包含非法字符，无法写入开机自启。" => {
+            "Executable path contains invalid characters for autostart.".into()
+        }
+        "获取当前程序路径失败，无法开启开机自启。" => {
+            "Failed to resolve executable path for autostart.".into()
+        }
+        "当前平台暂不支持开机自启。" => "Autostart is not supported on this platform.".into(),
+        "写入当前用户启动项失败，请检查系统策略或注册表权限。" => {
+            "Failed to update user startup entry. Check system policy or registry permissions."
+                .into()
+        }
+        "保存开机自启注册表项失败，请检查系统权限。" => {
+            "Failed to write autostart registry entry. Check permissions.".into()
+        }
+        "移除开机自启注册表项失败，请检查系统权限。" => {
+            "Failed to remove autostart registry entry. Check permissions.".into()
+        }
+        _ => "Failed to update autostart setting.".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn returns_localized_strings_for_both_locales() {
+        let zh = tray_labels(Locale::ZhCn);
+        let en = tray_labels(Locale::EnUs);
+        assert_ne!(zh.toggle_show, en.toggle_show);
+        assert!(!zh.quit.is_empty() && !en.quit.is_empty());
+        assert!(toast_locked(Locale::EnUs, "Ctrl+G").contains("Ctrl+G"));
+        assert!(toast_locked(Locale::ZhCn, "").contains("托盘"));
+        assert!(monitor_label(Locale::EnUs, 0, 1920, 1080, true).contains("Primary"));
+        assert!(monitor_label(Locale::ZhCn, 1, 2560, 1440, false).contains("显示器 2"));
+        assert!(err_autostart(Locale::EnUs, "当前平台暂不支持开机自启。").contains("not supported"));
+    }
+}

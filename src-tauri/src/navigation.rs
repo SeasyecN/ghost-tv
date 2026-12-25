@@ -1,14 +1,15 @@
 use crate::handoff;
 use crate::hotkeys::HotkeyAction;
+use crate::i18n;
 use crate::state::{
-    emit_state, AppState, AppStateSnapshot, PendingSeek, RequestDeduper,
+    emit_state, locale_of, AppState, AppStateSnapshot, PendingSeek, RequestDeduper,
     MAIN_THREAD_DISPATCH_TIMEOUT, STAGE_WEBVIEW_LABEL,
 };
 use crate::window_ops::{
     adjust_opacity, apply_click_through, cycle_window_corner, show_main_window,
     sync_dual_webview_layout, toggle_boss_visibility,
 };
-use ghost_core::config::GhostConfig;
+use ghost_core::config::{GhostConfig, Locale};
 use ghost_core::deeplink::{
     parse_deep_link, resolve_clipboard_input, should_persist_last_url, DeepLinkRequest,
 };
@@ -178,11 +179,22 @@ pub(crate) fn sync_stage_memory_saver(app: &AppHandle, enabled: bool) {
     );
 }
 
+pub(crate) fn sync_stage_locale(app: &AppHandle, locale: Locale) {
+    let code = serde_json::to_string(locale.as_code()).unwrap_or_else(|_| "\"zh-CN\"".into());
+    eval_stage(
+        app,
+        &format!(
+            "window.__GHOST_TV_LOCALE__ = {code}; if (window.__GHOST_TV__ && window.__GHOST_TV__.setLocale) {{ window.__GHOST_TV__.setLocale({code}); }}"
+        ),
+    );
+}
+
 /// Must run strictly on the main thread.
 pub(crate) fn navigate_stage_on_main(
     app: &AppHandle,
     url: String,
 ) -> Result<AppStateSnapshot, String> {
+    let locale = locale_of(app);
     let trimmed = url.trim();
     let state = app.state::<AppState>();
 
@@ -196,7 +208,7 @@ pub(crate) fn navigate_stage_on_main(
         if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
             stage
                 .navigate(target)
-                .map_err(|_| "无法加载 GhostTV 首页。".to_string())?;
+                .map_err(|_| i18n::err_load_home(locale).to_string())?;
         }
         {
             let mut rt = state.runtime.lock().expect("runtime lock");
@@ -209,10 +221,9 @@ pub(crate) fn navigate_stage_on_main(
         return Ok(state.snapshot());
     }
 
-    let parsed = Url::parse(trimmed)
-        .map_err(|_| "请输入有效的 http:// 或 https:// 地址。".to_string())?;
+    let parsed = Url::parse(trimmed).map_err(|_| i18n::err_invalid_url(locale).to_string())?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
-        return Err("仅支持 HTTP 和 HTTPS 视频链接。".into());
+        return Err(i18n::err_only_http(locale).into());
     }
 
     {
@@ -224,7 +235,7 @@ pub(crate) fn navigate_stage_on_main(
     if let Some(stage) = app.get_webview(STAGE_WEBVIEW_LABEL) {
         stage
             .navigate(parsed.clone())
-            .map_err(|_| "打开该视频页面失败。".to_string())?;
+            .map_err(|_| i18n::err_open_page(locale).to_string())?;
     }
 
     let url_str = parsed.to_string();
@@ -251,10 +262,10 @@ pub(crate) fn apply_deep_link(
     toast: Option<&str>,
     dedup_deeplink: bool,
 ) -> Result<AppStateSnapshot, String> {
-    let parsed = Url::parse(&req.url)
-        .map_err(|_| "请输入有效的 http:// 或 https:// 地址。".to_string())?;
+    let locale = locale_of(app);
+    let parsed = Url::parse(&req.url).map_err(|_| i18n::err_invalid_url(locale).to_string())?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
-        return Err("仅支持 HTTP 和 HTTPS 视频链接。".into());
+        return Err(i18n::err_only_http(locale).into());
     }
 
     let state = app.state::<AppState>();
@@ -296,7 +307,7 @@ pub(crate) fn apply_deep_link(
                     rt.pending_seek = None;
                 }
             }
-            return Err("打开该视频页面失败。".to_string());
+            return Err(i18n::err_open_page(locale).to_string());
         }
     }
 
@@ -421,10 +432,10 @@ pub(crate) fn apply_handoff(
     app: &AppHandle,
     handoff: ghost_core::session::ValidatedHandoff,
 ) -> Result<handoff::HandoffOutcome, String> {
-    let parsed = Url::parse(&handoff.url)
-        .map_err(|_| "请输入有效的 http:// 或 https:// 地址。".to_string())?;
+    let locale = locale_of(app);
+    let parsed = Url::parse(&handoff.url).map_err(|_| i18n::err_invalid_url(locale).to_string())?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
-        return Err("仅支持 HTTP 和 HTTPS 视频链接。".into());
+        return Err(i18n::err_only_http(locale).into());
     }
 
     let has_cookies = !handoff.cookies.is_empty();
@@ -497,14 +508,12 @@ pub(crate) fn open_from_clipboard(app: &AppHandle) -> Result<AppStateSnapshot, S
         })
     });
 
+    let locale = locale_of(app);
     match request {
-        Some(req) => apply_deep_link(app, req, Some("正在打开剪贴板链接"), true),
+        Some(req) => apply_deep_link(app, req, Some(i18n::toast_opening_clipboard(locale)), true),
         None => {
-            show_stage_toast(app, "剪贴板未检测到视频链接");
-            Err(
-                "剪贴板中未检测到可播放的视频链接，请先复制 B站 / YouTube / Twitch 链接或 BV 号。"
-                    .into(),
-            )
+            show_stage_toast(app, i18n::toast_no_clipboard_url(locale));
+            Err(i18n::err_no_clipboard_url(locale).into())
         }
     }
 }
@@ -598,7 +607,7 @@ pub(crate) fn handle_stage_page_load(
 ) {
     let is_local = is_local_stage_url(url);
     let is_http = url.scheme() == "http" || url.scheme() == "https";
-    let (pure_mode, memory_saver, pending_seek) = if let Some(state) = app.try_state::<AppState>() {
+    let (pure_mode, memory_saver, locale, pending_seek) = if let Some(state) = app.try_state::<AppState>() {
         let mut rt = state.runtime.lock().expect("runtime lock");
         if is_local {
             rt.current_url = "ghosttv://home".into();
@@ -628,16 +637,17 @@ pub(crate) fn handle_stage_page_load(
         };
         #[cfg(windows)]
         let seek: Option<u32> = None;
-        (rt.config.pure_mode, rt.config.memory_saver, seek)
+        (rt.config.pure_mode, rt.config.memory_saver, rt.config.locale, seek)
     } else {
-        (true, true, None)
+        (true, true, Locale::ZhCn, None)
     };
 
     if is_finished {
         let pure_flag = if pure_mode { "true" } else { "false" };
         let memory_flag = if memory_saver { "true" } else { "false" };
+        let locale_code = serde_json::to_string(locale.as_code()).unwrap_or_else(|_| "\"zh-CN\"".into());
         let _ = webview.eval(format!(
-            "window.__GHOST_TV_PURE_PREF__ = {pure_flag}; window.__GHOST_TV_MEMORY_SAVER__ = {memory_flag}; if (window.__GHOST_TV__) {{ window.__GHOST_TV__.setPureMode({pure_flag}, true); if (window.__GHOST_TV__.setMemorySaver) {{ window.__GHOST_TV__.setMemorySaver({memory_flag}, true); }} }}"
+            "window.__GHOST_TV_PURE_PREF__ = {pure_flag}; window.__GHOST_TV_MEMORY_SAVER__ = {memory_flag}; window.__GHOST_TV_LOCALE__ = {locale_code}; if (window.__GHOST_TV__) {{ window.__GHOST_TV__.setLocale && window.__GHOST_TV__.setLocale({locale_code}); window.__GHOST_TV__.setPureMode({pure_flag}, true); if (window.__GHOST_TV__.setMemorySaver) {{ window.__GHOST_TV__.setMemorySaver({memory_flag}, true); }} }}"
         ));
         if let Some(secs) = pending_seek {
             let _ = webview.eval(format!(

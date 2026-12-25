@@ -22,6 +22,24 @@ fn default_true() -> bool {
     true
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum Locale {
+    #[default]
+    #[serde(rename = "zh-CN")]
+    ZhCn,
+    #[serde(rename = "en-US")]
+    EnUs,
+}
+
+impl Locale {
+    pub fn as_code(self) -> &'static str {
+        match self {
+            Self::ZhCn => "zh-CN",
+            Self::EnUs => "en-US",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct HotkeyMap {
@@ -118,6 +136,8 @@ pub struct GhostConfig {
     pub remember_click_through: bool,
     #[serde(default)]
     pub last_click_through: bool,
+    #[serde(default)]
+    pub locale: Locale,
     pub last_url: String,
     #[serde(default)]
     pub history: Vec<LibraryItem>,
@@ -143,6 +163,7 @@ impl Default for GhostConfig {
             restore_game_focus: true,
             remember_click_through: false,
             last_click_through: false,
+            locale: Locale::ZhCn,
             last_url: "ghosttv://home".into(),
             history: Vec::new(),
             favorites: Vec::new(),
@@ -289,6 +310,7 @@ mod tests {
         assert!(decoded.memory_saver);
         assert!(!decoded.remember_click_through);
         assert!(!decoded.last_click_through);
+        assert_eq!(decoded.locale, Locale::ZhCn);
         assert!(decoded.history.is_empty());
         assert!(decoded.favorites.is_empty());
         assert_eq!(decoded.hotkeys.toggle_click_through, "Alt+Shift+G");
@@ -327,17 +349,20 @@ mod tests {
         custom.memory_saver = false;
         custom.remember_click_through = true;
         custom.last_click_through = true;
+        custom.locale = Locale::EnUs;
         custom.hotkeys.cycle_corner = " Numpad0 ".into();
         let custom = custom.sanitized();
         assert_eq!(custom.hotkeys.cycle_corner, "Numpad0");
 
         let encoded = serde_json::to_string(&custom).expect("serialize");
+        assert!(encoded.contains(r#""locale":"en-US""#));
         let round_tripped: GhostConfig = serde_json::from_str(&encoded).expect("round-trip");
         assert_eq!(custom, round_tripped);
         assert!(!round_tripped.restore_game_focus);
         assert!(!round_tripped.memory_saver);
         assert!(round_tripped.remember_click_through);
         assert!(round_tripped.last_click_through);
+        assert_eq!(round_tripped.locale, Locale::EnUs);
         assert_eq!(round_tripped.hotkeys.cycle_corner, "Numpad0");
     }
 }

@@ -13,6 +13,7 @@
 //!   repository or public release zip) so built-in one-click installs pair seamlessly.
 
 use crate::handoff::write_extension_pairing_file;
+use ghost_core::config::Locale;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -146,15 +147,38 @@ pub fn install_browser_extension_impl(
     app: &AppHandle,
     browser: &str,
     pairing_token: &str,
+    locale: Locale,
 ) -> Result<ExtensionInstallResult, String> {
-    let target = BrowserTarget::parse(browser)
-        .ok_or_else(|| "不支持的浏览器选项，请选择 Edge、Chrome 或打开插件目录。".to_string())?;
+    let pick = |zh: &'static str, en: &'static str| {
+        if locale == Locale::EnUs {
+            en
+        } else {
+            zh
+        }
+    };
+    let target = BrowserTarget::parse(browser).ok_or_else(|| {
+        pick(
+            "不支持的浏览器选项，请选择 Edge、Chrome 或打开插件目录。",
+            "Unsupported browser target. Choose Edge, Chrome, or Open Folder.",
+        )
+        .to_string()
+    })?;
 
     let install_dir = resolve_extension_dir(app);
-    extract_embedded_extension(&install_dir)
-        .map_err(|_| "释放内置浏览器扩展文件失败，请检查本地应用目录权限后重试。".to_string())?;
-    write_extension_pairing_file(&install_dir, pairing_token)
-        .map_err(|_| "写入本地扩展配对配置失败，请检查本地应用目录权限后重试。".to_string())?;
+    extract_embedded_extension(&install_dir).map_err(|_| {
+        pick(
+            "释放内置浏览器扩展文件失败，请检查本地应用目录权限后重试。",
+            "Failed to extract bundled extension files. Check directory permissions.",
+        )
+        .to_string()
+    })?;
+    write_extension_pairing_file(&install_dir, pairing_token).map_err(|_| {
+        pick(
+            "写入本地扩展配对配置失败，请检查本地应用目录权限后重试。",
+            "Failed to write local pairing configuration. Check directory permissions.",
+        )
+        .to_string()
+    })?;
 
     let display_dir = clean_display_path(&install_dir);
     let clipboard_copied = app.clipboard().write_text(display_dir.clone()).is_ok();
@@ -164,11 +188,23 @@ pub fn install_browser_extension_impl(
             let ext_url = edge_target_url();
             if launch_browser("edge", &ext_url) {
                 let msg = if EDGE_ADDONS_STORE_ID.is_some() {
-                    "已打开 Microsoft Edge 扩展商店页面，点击「获取」即可完成安装。".to_string()
+                    pick(
+                        "已打开 Microsoft Edge 扩展商店页面，点击「获取」即可完成安装。",
+                        "Opened the Microsoft Edge Add-ons listing. Click Get to install.",
+                    )
+                    .to_string()
                 } else if clipboard_copied {
-                    "已写入本地配对凭证并打开 Edge 扩展页：打开「开发人员模式」→「加载解压缩的扩展」→ Ctrl+V 回车。".to_string()
+                    pick(
+                        "已写入本地配对凭证并打开 Edge 扩展页：打开「开发人员模式」→「加载解压缩的扩展」→ Ctrl+V 回车。",
+                        "Pairing saved & Edge extensions opened: enable Developer mode → Load unpacked → Ctrl+V + Enter.",
+                    )
+                    .to_string()
                 } else {
-                    "已释放扩展并写入配对凭证：请在 Edge 扩展页打开「开发人员模式」→「加载解压缩的扩展」选择 GhostTV 插件目录。".to_string()
+                    pick(
+                        "已释放扩展并写入配对凭证：请在 Edge 扩展页打开「开发人员模式」→「加载解压缩的扩展」选择 GhostTV 插件目录。",
+                        "Extension extracted & pairing saved: enable Developer mode → Load unpacked in Edge and select the GhostTV folder.",
+                    )
+                    .to_string()
                 };
                 (true, msg)
             } else {
@@ -176,10 +212,17 @@ pub fn install_browser_extension_impl(
                 (
                     false,
                     if clipboard_copied {
-                        "未检测到 Microsoft Edge，已自动打开插件目录并复制路径，请在浏览器扩展页加载。".to_string()
+                        pick(
+                            "未检测到 Microsoft Edge，已自动打开插件目录并复制路径，请在浏览器扩展页加载。",
+                            "Microsoft Edge not found. Opened the extension folder and copied its path.",
+                        )
+                        .to_string()
                     } else {
-                        "未检测到 Microsoft Edge，已自动打开插件目录，请在浏览器扩展页手动加载。"
-                            .to_string()
+                        pick(
+                            "未检测到 Microsoft Edge，已自动打开插件目录，请在浏览器扩展页手动加载。",
+                            "Microsoft Edge not found. Opened the extension folder for manual loading.",
+                        )
+                        .to_string()
                     },
                 )
             }
@@ -187,9 +230,17 @@ pub fn install_browser_extension_impl(
         BrowserTarget::Chrome => {
             if launch_browser("chrome", "chrome://extensions") {
                 let msg = if clipboard_copied {
-                    "已写入本地配对凭证并打开 Chrome 扩展页：打开「开发者模式」→「加载已解压的扩展程序」→ Ctrl+V 回车。".to_string()
+                    pick(
+                        "已写入本地配对凭证并打开 Chrome 扩展页：打开「开发者模式」→「加载已解压的扩展程序」→ Ctrl+V 回车。",
+                        "Pairing saved & Chrome extensions opened: enable Developer mode → Load unpacked → Ctrl+V + Enter.",
+                    )
+                    .to_string()
                 } else {
-                    "已释放扩展并写入配对凭证：请在 Chrome 扩展页打开「开发者模式」→「加载已解压的扩展程序」选择 GhostTV 插件目录。".to_string()
+                    pick(
+                        "已释放扩展并写入配对凭证：请在 Chrome 扩展页打开「开发者模式」→「加载已解压的扩展程序」选择 GhostTV 插件目录。",
+                        "Extension extracted & pairing saved: enable Developer mode → Load unpacked in Chrome and select the GhostTV folder.",
+                    )
+                    .to_string()
                 };
                 (true, msg)
             } else {
@@ -197,10 +248,17 @@ pub fn install_browser_extension_impl(
                 (
                     false,
                     if clipboard_copied {
-                        "未检测到 Google Chrome，已自动打开插件目录并复制路径，请在浏览器扩展页加载。".to_string()
+                        pick(
+                            "未检测到 Google Chrome，已自动打开插件目录并复制路径，请在浏览器扩展页加载。",
+                            "Google Chrome not found. Opened the extension folder and copied its path.",
+                        )
+                        .to_string()
                     } else {
-                        "未检测到 Google Chrome，已自动打开插件目录，请在浏览器扩展页手动加载。"
-                            .to_string()
+                        pick(
+                            "未检测到 Google Chrome，已自动打开插件目录，请在浏览器扩展页手动加载。",
+                            "Google Chrome not found. Opened the extension folder for manual loading.",
+                        )
+                        .to_string()
                     },
                 )
             }
@@ -208,14 +266,26 @@ pub fn install_browser_extension_impl(
         BrowserTarget::OpenFolder => {
             let opened = open_directory(&install_dir);
             let msg = match (opened, clipboard_copied) {
-                (true, true) => {
-                    "已更新插件与配对凭证、打开目录并复制路径，可直接粘贴加载。".to_string()
-                }
-                (true, false) => "已更新插件与配对凭证并打开目录。".to_string(),
-                (false, true) => {
-                    "已更新插件与配对凭证并复制路径，请手动在文件管理器中打开。".to_string()
-                }
-                (false, false) => "插件文件与配对凭证已更新到固定目录。".to_string(),
+                (true, true) => pick(
+                    "已更新插件与配对凭证、打开目录并复制路径，可直接粘贴加载。",
+                    "Updated extension & pairing, opened folder, and copied its path.",
+                )
+                .to_string(),
+                (true, false) => pick(
+                    "已更新插件与配对凭证并打开目录。",
+                    "Updated extension & pairing and opened folder.",
+                )
+                .to_string(),
+                (false, true) => pick(
+                    "已更新插件与配对凭证并复制路径，请手动在文件管理器中打开。",
+                    "Updated extension & pairing and copied its path. Open it in Explorer manually.",
+                )
+                .to_string(),
+                (false, false) => pick(
+                    "插件文件与配对凭证已更新到固定目录。",
+                    "Extension files and pairing token updated.",
+                )
+                .to_string(),
             };
             (opened, msg)
         }

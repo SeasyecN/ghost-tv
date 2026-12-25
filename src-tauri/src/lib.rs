@@ -3,6 +3,7 @@ mod commands;
 mod extension_installer;
 mod handoff;
 mod hotkeys;
+mod i18n;
 mod navigation;
 mod overlay;
 mod protocol;
@@ -167,6 +168,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let autostart_enabled = autostart::is_enabled();
+    let initial_locale = config.locale;
     let restore_locked =
         initial.auto_ghost || (config.remember_click_through && config.last_click_through);
 
@@ -196,7 +198,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         geometry_seq: AtomicU64::new(0),
     });
 
-    setup_tray(app)?;
+    setup_tray(app, initial_locale)?;
     if restore_locked {
         apply_click_through(app.handle(), true, true);
     }
