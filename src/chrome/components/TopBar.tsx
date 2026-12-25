@@ -6,10 +6,12 @@ import {
   Home,
   RotateCw,
   SlidersHorizontal,
+  Star,
   Tv,
   X,
 } from "lucide-react";
 import { matchAdapter, resolveNavigationInput } from "../../adapters/registry";
+import { isFavoriteUrl } from "../../shared/libraryUtils";
 import {
   hideWindow,
   navigateStage,
@@ -17,6 +19,7 @@ import {
   setClickThrough,
   setDrawerOpen,
   startWindowDrag,
+  toggleFavorite,
   triggerStageAction,
   updateSettings,
 } from "../../shared/tauri";
@@ -39,6 +42,8 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
       : state.currentUrl;
 
   const activeAdapter = matchAdapter(state.currentUrl);
+  const currentFavorited =
+    !state.isLocalStage && isFavoriteUrl(state.favorites, state.currentUrl);
 
   async function handleSubmitUrl(event: FormEvent) {
     event.preventDefault();
@@ -127,6 +132,29 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
           onChange={(e) => setUrlInput(e.target.value)}
         />
       </form>
+
+      {!state.isLocalStage && (
+        <button
+          type="button"
+          className={`icon-btn ${currentFavorited ? "fav-active" : ""}`}
+          title={currentFavorited ? "取消收藏当前页面" : "收藏当前页面"}
+          onClick={() =>
+            void toggleFavorite(state.currentUrl)
+              .then(onStateChange)
+              .catch((err) =>
+                onNotice(
+                  typeof err === "string"
+                    ? err
+                    : err instanceof Error
+                      ? err.message
+                      : "更新收藏失败。",
+                ),
+              )
+          }
+        >
+          <Star size={13} fill={currentFavorited ? "currentColor" : "none"} />
+        </button>
+      )}
 
       <button
         type="button"

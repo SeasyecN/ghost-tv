@@ -115,6 +115,10 @@
   color: var(--accent-cyan);
 }
 
+.icon-btn.fav-active {
+  color: #fbbf24;
+}
+
 .icon-btn.danger:hover {
   background: rgba(244, 63, 94, 0.2);
   color: #fda4af;

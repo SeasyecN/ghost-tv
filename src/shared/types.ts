@@ -15,9 +15,17 @@ export interface HotkeyMap {
 
 export type HotkeyField = keyof HotkeyMap;
 
+export interface LibraryItem {
+  url: string;
+  title: string;
+  updatedAt: number;
+}
+
 export interface AppStateSnapshot {
   currentUrl: string;
   lastUrl: string;
+  history: LibraryItem[];
+  favorites: LibraryItem[];
   isLocalStage: boolean;
   clickThrough: boolean;
   pureMode: boolean;
@@ -91,6 +99,8 @@ export const DEFAULT_HOTKEYS: HotkeyMap = {
 export const DEFAULT_APP_STATE: AppStateSnapshot = {
   currentUrl: "ghosttv://home",
   lastUrl: "ghosttv://home",
+  history: [],
+  favorites: [],
   isLocalStage: true,
   clickThrough: false,
   pureMode: true,

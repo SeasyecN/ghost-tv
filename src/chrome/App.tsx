@@ -11,6 +11,7 @@ import {
   type AppStateSnapshot,
   type HotkeyField,
 } from "../shared/types";
+import { LibraryPanel } from "../shared/LibraryPanel";
 import { CompanionPanel } from "./components/CompanionPanel";
 import {
   HotkeyRecorderPanel,
@@ -122,6 +123,12 @@ export function ChromeApp() {
           </div>
 
           <CompanionPanel
+            state={state}
+            onStateChange={setState}
+            onNotice={setNotice}
+          />
+
+          <LibraryPanel
             state={state}
             onStateChange={setState}
             onNotice={setNotice}

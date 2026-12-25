@@ -157,6 +157,46 @@ export async function triggerStageAction(
   await invoke("stage_media_action", { action });
 }
 
+export async function toggleFavorite(
+  url: string,
+  title?: string,
+): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return DEFAULT_APP_STATE;
+  }
+  return invoke<AppStateSnapshot>("toggle_favorite", { url, title });
+}
+
+export async function pinFavorite(url: string): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return DEFAULT_APP_STATE;
+  }
+  return invoke<AppStateSnapshot>("pin_favorite", { url });
+}
+
+export async function removeFavorite(url: string): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return DEFAULT_APP_STATE;
+  }
+  return invoke<AppStateSnapshot>("remove_favorite", { url });
+}
+
+export async function removeHistoryItem(
+  url: string,
+): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return DEFAULT_APP_STATE;
+  }
+  return invoke<AppStateSnapshot>("remove_history_item", { url });
+}
+
+export async function clearHistory(): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    return DEFAULT_APP_STATE;
+  }
+  return invoke<AppStateSnapshot>("clear_history");
+}
+
 export async function hideWindow(): Promise<void> {
   if (!isTauriRuntime()) {
     return;

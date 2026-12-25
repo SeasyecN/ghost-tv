@@ -16,6 +16,7 @@ import {
   Upload,
 } from "lucide-react";
 import { SITE_ADAPTERS, resolveNavigationInput } from "../adapters/registry";
+import { LibraryPanel } from "../shared/LibraryPanel";
 import {
   fetchAppState,
   formatClipboardError,
@@ -363,6 +364,12 @@ export function PlayerApp() {
           </div>
         </button>
       </div>
+
+      <LibraryPanel
+        state={state}
+        onStateChange={setState}
+        onNotice={setError}
+      />
 
       <div className="companion-bar">
         <div className="companion-copy">
