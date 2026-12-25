@@ -52,6 +52,16 @@ export interface PairingInfo {
   portConflict: boolean;
 }
 
+export interface MonitorInfo {
+  index: number;
+  label: string;
+  width: number;
+  height: number;
+  scaleFactor: number;
+  isPrimary: boolean;
+  isCurrent: boolean;
+}
+
 export interface SettingsPatch {
   opacity?: number;
   dodgeOpacity?: number;

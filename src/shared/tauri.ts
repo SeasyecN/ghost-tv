@@ -8,6 +8,7 @@ import {
   type BrowserExtensionTarget,
   type ExtensionInstallResult,
   type HotkeyMap,
+  type MonitorInfo,
   type PairingInfo,
   type SettingsPatch,
   type StageMediaAction,
@@ -211,6 +212,30 @@ export async function hideWindow(): Promise<void> {
     return;
   }
   await invoke("hide_window");
+}
+
+export async function fetchMonitors(): Promise<MonitorInfo[]> {
+  if (!isTauriRuntime()) {
+    return [
+      {
+        index: 0,
+        label: "显示器 1 · 1920×1080（主屏）",
+        width: 1920,
+        height: 1080,
+        scaleFactor: 1,
+        isPrimary: true,
+        isCurrent: true,
+      },
+    ];
+  }
+  return invoke<MonitorInfo[]>("get_monitors");
+}
+
+export async function moveToMonitor(index: number): Promise<MonitorInfo[]> {
+  if (!isTauriRuntime()) {
+    return fetchMonitors();
+  }
+  return invoke<MonitorInfo[]>("move_to_monitor", { index });
 }
 
 export async function resetWindowPosition(): Promise<void> {

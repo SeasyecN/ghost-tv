@@ -454,6 +454,28 @@ input[type="range"] {
   background: rgba(56, 189, 248, 0.1);
 }
 
+.adapter-pill.active {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.16);
+  color: #e0f2fe;
+}
+
+.monitor-switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.monitor-switcher-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
 .drawer-actions {
   display: flex;
   gap: 8px;

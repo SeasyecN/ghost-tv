@@ -1,5 +1,12 @@
-import { setAutostart, updateSettings } from "../../shared/tauri";
-import type { AppStateSnapshot } from "../../shared/types";
+import { useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import {
+  fetchMonitors,
+  moveToMonitor,
+  setAutostart,
+  updateSettings,
+} from "../../shared/tauri";
+import type { AppStateSnapshot, MonitorInfo } from "../../shared/types";
 
 interface OverlaySettingsPanelProps {
   state: AppStateSnapshot;
@@ -12,6 +19,50 @@ export function OverlaySettingsPanel({
   onStateChange,
   onNotice,
 }: OverlaySettingsPanelProps) {
+  const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
+  const [movingMonitor, setMovingMonitor] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchMonitors()
+      .then((list) => {
+        if (active) {
+          setMonitors(list);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setMonitors([]);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function refreshMonitors() {
+    onNotice?.(null);
+    void fetchMonitors()
+      .then(setMonitors)
+      .catch(() => onNotice?.("获取显示器列表失败，请稍后重试。"));
+  }
+
+  function handleMoveMonitor(index: number) {
+    onNotice?.(null);
+    setMovingMonitor(index);
+    void moveToMonitor(index)
+      .then(setMonitors)
+      .catch((err) => {
+        onNotice?.(
+          typeof err === "string"
+            ? err
+            : err instanceof Error
+              ? err.message
+              : "移动窗口到目标显示器失败。",
+        );
+      })
+      .finally(() => setMovingMonitor(null));
+  }
   return (
     <section className="panel">
       <div className="panel-heading">悬浮与幽灵躲避</div>
@@ -224,6 +275,45 @@ export function OverlaySettingsPanel({
             }).then(onStateChange)
           }
         />
+      </div>
+
+      <div className="monitor-switcher">
+        <div className="monitor-switcher-header">
+          <span>目标显示器</span>
+          <button
+            type="button"
+            className="inline-link-btn"
+            onClick={refreshMonitors}
+          >
+            <RefreshCw size={11} />
+            刷新
+          </button>
+        </div>
+        <div className="adapter-pills">
+          {monitors.map((mon) => (
+            <button
+              type="button"
+              key={`${mon.index}-${mon.width}x${mon.height}`}
+              className={`adapter-pill ${mon.isCurrent ? "active" : ""}`}
+              disabled={movingMonitor !== null}
+              title={`将 GhostTV 移至${mon.label}居中`}
+              onClick={() => handleMoveMonitor(mon.index)}
+            >
+              <span
+                className="site-dot"
+                style={{
+                  backgroundColor: mon.isCurrent ? "#38bdf8" : "#64748b",
+                }}
+              />
+              {mon.label}
+            </button>
+          ))}
+        </div>
+        {monitors.length <= 1 && (
+          <span className="control-sub">
+            当前仅检测到 1 台显示器，接入外接屏后可一键切换（托盘也支持「移至下一块屏幕」）。
+          </span>
+        )}
       </div>
     </section>
   );
