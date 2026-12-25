@@ -466,64 +466,35 @@ mod tests {
 
     #[test]
     fn recognizes_only_supported_watch_pages() {
-        let tracker = "https://www.google-analytics.com/g/collect";
-        let watch_pages = [
-            "https://www.bilibili.com/video/BV1xx411c7mD",
-            "https://www.bilibili.com/video/av170001/",
-            "https://www.bilibili.com/bangumi/play/ep123456",
-            "https://www.bilibili.com/bangumi/play/ss12345",
-            "https://www.bilibili.com/list/watchlater?bvid=BV1xx411c7mD",
-            "https://live.bilibili.com/21452505",
-            "https://live.bilibili.com/blanc/21452505",
-            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-            "https://www.youtube.com/live/abcDEF12345",
-            "https://www.youtube.com/shorts/abcDEF12345",
-            "https://youtu.be/dQw4w9WgXcQ",
-            "https://www.twitch.tv/videos/123456789",
-            "https://www.twitch.tv/ab",
-            "https://www.twitch.tv/a_b_123_XYZ_0123456789_123456789",
-        ];
-        for page in watch_pages {
-            assert!(blocks(page, tracker, ResourceKind::Ping), "expected watch page: {page}");
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct WatchVectors {
+            watch_pages: Vec<String>,
+            short_link_watch_pages: Vec<String>,
+            non_watch_pages: Vec<String>,
         }
 
-        let non_watch_pages = [
-            "https://www.bilibili.com/",
-            "https://space.bilibili.com/12345/video/BV1xx411c7mD",
-            "https://passport.bilibili.com/login",
-            "https://www.bilibili.com/search?keyword=test",
-            "https://www.bilibili.com/account/history",
-            "https://www.bilibili.com/correspond/1/token",
-            "https://www.bilibili.com/blackboard/topic.html",
-            "https://live.bilibili.com/",
-            "https://live.bilibili.com/p/eden/area-tags",
-            "https://www.youtube.com/",
-            "https://www.youtube.com/results?search_query=rust",
-            "https://www.youtube.com/feed/subscriptions",
-            "https://accounts.google.com/o/oauth2/auth",
-            "https://id.twitch.tv/oauth2/authorize",
-            "https://help.twitch.tv/faq",
-            "https://www.twitch.tv/",
-            "https://www.twitch.tv/a",
-            "https://www.twitch.tv/this_channel_name_is_33_chars_lon",
-            "https://www.twitch.tv/videos/notdigits",
-            "https://www.twitch.tv/directory",
-            "https://www.twitch.tv/downloads",
-            "https://www.twitch.tv/settings",
-            "https://www.twitch.tv/search",
-            "https://www.twitch.tv/inventory",
-            "https://www.twitch.tv/drops",
-            "https://www.twitch.tv/subscriptions",
-            "https://www.twitch.tv/wallet",
-            "https://www.twitch.tv/turbo",
-            "https://www.twitch.tv/p",
-            "https://www.twitch.tv/jobs",
-            "https://www.twitch.tv/login",
-            "https://www.twitch.tv/signup",
-            "https://example.com/watch?v=123",
-        ];
-        for page in non_watch_pages {
-            assert!(!blocks(page, tracker, ResourceKind::Ping), "expected non-watch page: {page}");
+        let vectors: WatchVectors = serde_json::from_str(include_str!(
+            "../../../../src/adapters/watch-page-vectors.json"
+        ))
+        .expect("parse shared watch-page vectors");
+        let tracker = "https://www.google-analytics.com/g/collect";
+
+        for page in vectors
+            .watch_pages
+            .iter()
+            .chain(vectors.short_link_watch_pages.iter())
+        {
+            assert!(
+                blocks(page, tracker, ResourceKind::Ping),
+                "expected watch page: {page}"
+            );
+        }
+        for page in &vectors.non_watch_pages {
+            assert!(
+                !blocks(page, tracker, ResourceKind::Ping),
+                "expected non-watch page: {page}"
+            );
         }
     }
 

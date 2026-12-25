@@ -1,5 +1,9 @@
 import type { SiteAdapter } from "./types";
 
+const TWITCH_WATCH_HOST_RE = /^(?:www\.|m\.)?twitch\.tv$/i;
+const TWITCH_EXCLUDED_PATH_RE =
+  /^\/(directory|downloads|settings|search|inventory|drops|subscriptions|wallet|turbo|p|jobs|login|signup)(\/|$)/i;
+
 export const twitchAdapter: SiteAdapter = {
   id: "twitch",
   name: "Twitch",
@@ -8,9 +12,19 @@ export const twitchAdapter: SiteAdapter = {
   homeUrl: "https://www.twitch.tv/",
   hostPatterns: [/(^|\.)twitch\.tv$/i],
   watchPathPatterns: [/^\/videos\/\d+/i, /^\/[A-Za-z0-9_]{2,32}\/?$/],
-  excludePathPatterns: [
-    /^\/(directory|downloads|settings|search|inventory|drops|subscriptions|wallet|turbo|p|jobs|login|signup)(\/|$)/i,
-  ],
+  excludePathPatterns: [TWITCH_EXCLUDED_PATH_RE],
+  isWatchUrl: (url: URL) => {
+    if (!TWITCH_WATCH_HOST_RE.test(url.hostname)) {
+      return false;
+    }
+    if (TWITCH_EXCLUDED_PATH_RE.test(url.pathname)) {
+      return false;
+    }
+    return (
+      /^\/videos\/\d+/i.test(url.pathname) ||
+      /^\/[A-Za-z0-9_]{2,32}\/?$/.test(url.pathname)
+    );
+  },
   videoSelectors: [".video-player__container video", "video"],
   memorySaverImageSelectors: [
     ".top-nav img",

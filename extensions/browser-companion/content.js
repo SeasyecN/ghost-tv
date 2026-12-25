@@ -300,8 +300,8 @@
       );
     }
 
-    // Twitch (VODs & live channels)
-    if (host === "twitch.tv" || host.endsWith(".twitch.tv")) {
+    // Twitch (VODs & live channels on main/mobile site only, excluding help/id subdomains)
+    if (host === "twitch.tv" || host === "www.twitch.tv" || host === "m.twitch.tv") {
       if (
         /^\/(directory|downloads|settings|search|inventory|drops|subscriptions|wallet|turbo|p|jobs|login|signup)(\/|$)/i.test(
           path

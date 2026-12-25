@@ -5,6 +5,7 @@ import {
   matchAdapter,
   resolveNavigationInput,
 } from "./registry";
+import vectors from "./watch-page-vectors.json";
 
 describe("site adapter registry", () => {
   it("matches supported sites by hostname", () => {
@@ -22,25 +23,13 @@ describe("site adapter registry", () => {
     expect(matchAdapter("https://example.com/movie").id).toBe("generic");
   });
 
-  it("distinguishes watch pages from browse/profile pages", () => {
-    expect(isWatchPage("https://www.bilibili.com/video/BV1GJ411x7h7")).toBe(
-      true,
-    );
-    expect(isWatchPage("https://www.bilibili.com/bangumi/play/ep12345")).toBe(
-      true,
-    );
-    expect(isWatchPage("https://live.bilibili.com/6")).toBe(true);
-    expect(isWatchPage("https://www.bilibili.com/")).toBe(false);
-    expect(isWatchPage("https://space.bilibili.com/123456")).toBe(false);
-
-    expect(isWatchPage("https://www.youtube.com/watch?v=abc123")).toBe(true);
-    expect(isWatchPage("https://youtu.be/abc12345")).toBe(true);
-    expect(isWatchPage("https://www.youtube.com/results?search_query=rust")).toBe(
-      false,
-    );
-
-    expect(isWatchPage("https://www.twitch.tv/caedrel")).toBe(true);
-    expect(isWatchPage("https://www.twitch.tv/videos/2199912345")).toBe(true);
+  it("distinguishes watch pages from browse/profile pages via shared vectors", () => {
+    for (const url of [...vectors.watchPages, ...vectors.shortLinkWatchPages]) {
+      expect(isWatchPage(url), `expected watch page: ${url}`).toBe(true);
+    }
+    for (const url of vectors.nonWatchPages) {
+      expect(isWatchPage(url), `expected non-watch page: ${url}`).toBe(false);
+    }
     expect(isWatchPage("https://www.twitch.tv/directory/following")).toBe(
       false,
     );
