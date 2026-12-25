@@ -3,7 +3,7 @@
 **English** | [简体中文](./README.zh-CN.md)
 
 > **Borderless, zero-injection, click-through floating mini-TV for gamers.**  
-> Watch Bilibili (with native danmaku), YouTube, Twitch, or local videos while gaming — without Alt-Tabbing or risking anti-cheat flags.
+> Watch Bilibili (with native danmaku), YouTube, Twitch, Douyu, Huya, Douyin Web, Kick, Plex, self-hosted Jellyfin, or local videos while gaming — without Alt-Tabbing or risking anti-cheat flags.
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-38bdf8.svg)](./LICENSE)
 [![Built with Tauri v2](https://img.shields.io/badge/Tauri-v2-a855f7.svg)](https://v2.tauri.app/)
@@ -30,8 +30,9 @@ Standard browser Picture-in-Picture windows capture mouse clicks, block your min
 - **Native Playback & Bilibili Danmaku**: Uses an isolated system WebView2 with persistent login cookies — keeping HD playback and Bilibili's real danmaku intact (no broken `<iframe>`).
 - **One-Key Ghost Click-Through**: Collapses the control bar to `0px` and passes all mouse clicks straight through to your game.
 - **Smooth Cursor Auto-Dodge & FPS/3D Mouselook Optimization**: When locked in Ghost Mode, moving your mouse near the TV smoothly fades it to near-invisible so it never blocks HUDs, minimaps, or loot. In FPS/3D games with a hidden or confined cursor, auto-dodge pauses automatically; unlocking click-through reveals the cursor, and re-locking restores focus straight back to your game without Alt-Tabbing.
-- **Modular Site Adapters**: Clean per-site adapters (`src/adapters/`) auto-strip navbars, sidebars, and comments on watch pages while letting you browse normally on home/search pages.
-- **In-Game Global Hotkeys & Local Player**: Control playback, corner position, opacity, danmaku, and boss-key hide without leaving your game (with single-key function & numpad hotkey recording) — or drag-and-drop local `.mp4` / `.webm` / `.mkv` files.
+- **Modular Site Adapters**: Clean per-site adapters (`src/adapters/`) covering **Bilibili, YouTube, Twitch, Douyu, Huya, Douyin Web, Kick, Plex, and self-hosted Jellyfin** auto-strip navbars, sidebars, and comments on watch pages while letting you browse normally on home/search pages.
+- **Watch History & Favorites**: Built-in shared history and favorites panel on both the home screen and Settings drawer, with a topbar star toggle, favorite pinning, tracking-parameter deduplication, and automatic page-title capture (filtering out OAuth/search utility pages from `lastUrl`).
+- **In-Game Global Hotkeys & Local Player**: Control playback, corner position, opacity, danmaku, and boss-key hide without leaving your game (with single-key function, numpad/`NumpadEnter`, and media-key hotkey recording) — or drag-and-drop local `.mp4` / `.webm` / `.mkv` files with automatic resume playback.
 
 ## One-Click Send from Browser
 
@@ -39,7 +40,7 @@ Send whatever you are watching straight to GhostTV (syncing current playback tim
 
 1. **Built-in Edge / Chrome Companion Extension** (no zip download needed — embedded right inside GhostTV installer & portable `.exe`):
    - Click **"一键安装 Edge 插件"** or **"安装 Chrome 插件"** on the home screen or inside **Settings** to auto-extract the extension to `%LOCALAPPDATA%\GhostTV\browser-extension\`, copy the folder path to your clipboard, and open `edge://extensions` / `chrome://extensions` (enable **Developer mode** → **Load unpacked** → `Ctrl+V` + Enter).
-   - Injects a subtle `👻 摸鱼` floating pill on **Bilibili / YouTube / Twitch** watch pages (Shadow DOM isolated, SPA-aware) plus a dark-glass toolbar popup and right-click menu (**"用 GhostTV 悬浮播放"**).
+   - Injects a subtle `👻 摸鱼` floating pill on **Bilibili / YouTube / Twitch / Douyu / Huya / Douyin Web / Kick / `app.plex.tv`** watch pages (Shadow DOM isolated, SPA-aware; no `<all_urls>` — self-hosted Jellyfin/Plex use the popup or right-click menu via `activeTab`), plus a dark-glass toolbar popup and right-click menu (**"用 GhostTV 悬浮播放"**).
    - **Popup-Free Local Loopback Direct Connect & Mutually Authenticated Session Sync**: When GhostTV is running, the extension verifies the local listener via a random-nonce `HMAC-SHA256` challenge (`GET /health?nonce=...`) using a locally persisted 256-bit pairing token (auto-bundled into `%LOCALAPPDATA%\GhostTV\browser-extension\pairing.json` by the one-click installer, or copy-pasted in Settings for manual zip loads) **before** sending any whitelisted site cookies (`.bilibili.com`, `.youtube.com`, or `.twitch.tv` — never `.google.com`, never reading browser SQLite DBs) to `http://127.0.0.1:17892/handoff` (`X-GhostTV-Token` + extension-`Origin` gated) and WebView2's native `ICoreWebView2CookieManager`. If GhostTV is not running yet, it falls back to `ghosttv://` cold start and waits for authenticated confirmation before pausing the original video and syncing cookies.
 2. **Zero-Install Bookmarklet**: Open GhostTV's **Settings** drawer to copy or drag the one-line `javascript:` bookmarklet to your bookmarks bar — works on any browser with no extension required.
 3. **Clipboard Hotkey (`Ctrl + Alt + Shift + V`)**: Copy any Bilibili, YouTube, Twitch, or video URL and press `Ctrl + Alt + Shift + V` anywhere (even in-game) to play it immediately in GhostTV.
@@ -68,12 +69,12 @@ All shortcuts can be customized, disabled, or reset in **Settings** via the buil
 ```text
 ghost-tv/
 ├── src/
-│   ├── adapters/        # Modular site adapters (bilibili, youtube, twitch, generic) + runtime bridge
-│   ├── chrome/          # 40px top control bar & Settings/Hotkeys drawer (local IPC only)
-│   ├── player/          # Home quick-launcher & edge-to-edge local video player
-│   └── shared/          # Typed Tauri IPC helpers & shared dark-glass HUD theme
+│   ├── adapters/        # 9 site adapters (bilibili, youtube, twitch, douyu, huya, douyin, kick, plex, jellyfin) + generic, vectors & bridge
+│   ├── chrome/          # 40px top control bar & Settings/Hotkeys/Library drawer (local IPC only)
+│   ├── player/          # Home quick-launcher (extra site pills, library, local resume) & local video player
+│   └── shared/          # Typed Tauri IPC helpers, shared LibraryPanel & dark-glass HUD theme
 ├── src-tauri/
-│   ├── crates/ghost-core/  # Pure platform-independent domain logic (config, layout, snap, dodge)
+│   ├── crates/ghost-core/  # Pure platform-independent logic (config, library, layout, snap, dodge, resource_filter)
 │   └── src/
 │       ├── overlay/     # Win32 layered/transparent/no-activate & 30Hz cursor auto-dodge engine
 │       ├── hotkeys.rs   # Global shortcut registry & dispatcher
@@ -86,10 +87,10 @@ ghost-tv/
 
 ### Security Isolation & Memory Efficiency
 GhostTV hosts two non-overlapping child Webviews inside one frameless OS window:
-- `chrome`: Local app assets only (`index.html`), allowed to invoke GhostTV Tauri commands.
-- `stage`: Loads video sites (`bilibili.com`, `youtube.com`, `twitch.tv`) or local `player.html`. Remote video origins **never** receive Tauri IPC privileges; GhostTV controls them strictly one-way via the injected bridge script.
-- On Windows, both Webviews share a **single WebView2 environment** (one Browser/GPU/Network process tree with tighter 24 MB disk/media caches, V8 `optimize-for-size` / 160 MB heap cap, and disabled BackForwardCache / Prerender2 / telemetry features, while keeping separate renderer processes for security isolation). The 40px `chrome` bar runs at low memory target level, and hidden renderers are suspended (`TrySuspend`) during click-through lock and boss-key hide, then resumed (`Resume`) automatically on unlock/show. An optional **Game Memory Saver Mode** (`memory_saver`, on by default) lowers the `stage` WebView2 memory target level, uses native `WebResourceRequested` filtering (only `IMAGE`/`XHR`/`FETCH`/`PING` on watch pages) to block hidden recommendation thumbnails & known trackers with zero media-stream overhead, safely releases hidden DOM image bitmaps, and softly hints 720P on compact windows.
-- The browser companion handoff server binds strictly to loopback (`127.0.0.1:17892`), enforces mutual authentication using a locally persisted 256-bit random pairing token (`HMAC-SHA256` nonce challenge on `GET /health?nonce=...` and constant-time `X-GhostTV-Token` verification on `POST /handoff` before reading any request body), applies an absolute per-connection deadline, reports port conflicts explicitly, validates `Host` / extension `Origin` and every cookie domain in `ghost-core`, never prints or persists cookie values to logs/`config.json`/`ghosttv://` URIs, and exposes zero read endpoints.
+- `chrome`: Local app assets only (`index.html`, governed by `capabilities/chrome.json` with `local: true`, no `windows` wildcard, and no `remote` entries), allowed to invoke GhostTV Tauri commands.
+- `stage`: Loads video sites or local `player.html` (governed by `capabilities/stage-local.json` with `local: true` and strict CSP). Remote video origins **never** receive Tauri IPC privileges; GhostTV controls them strictly one-way via the injected bridge script.
+- On Windows, both Webviews share a **single WebView2 environment** (one Browser/GPU/Network process tree with tighter 24 MB disk/media caches, V8 `optimize-for-size` / 160 MB heap cap, and disabled BackForwardCache / Prerender2 / telemetry features, while keeping separate renderer processes for security isolation). The 40px `chrome` bar runs at low memory target level, and hidden renderers are suspended (`TrySuspend`) during click-through lock and boss-key hide, then resumed (`Resume`) automatically on unlock/show. An optional **Game Memory Saver Mode** (`memory_saver`, on by default) lowers the `stage` WebView2 memory target level, uses native `WebResourceRequested` filtering (only `IMAGE`/`XHR`/`FETCH`/`PING` on watch pages, with automatic URL rollback on cancelled/failed navigations) to block hidden recommendation thumbnails & known trackers with zero media-stream overhead, safely releases hidden DOM image bitmaps, and softly hints 720P on compact windows.
+- The browser companion handoff server binds strictly to loopback (`127.0.0.1:17892`), stores its 256-bit random pairing token in a protected Windows `D:P` DACL file (automatically upgrading pre-existing files on startup), enforces mutual authentication (`HMAC-SHA256` nonce challenge on `GET /health?nonce=...` and constant-time `X-GhostTV-Token` verification on `POST /handoff` before reading any request body), requires exact `Content-Type: application/json` (`415` otherwise), applies an absolute per-connection deadline, reports port conflicts explicitly, validates `Host` / extension `Origin` and every cookie domain in `ghost-core`, never prints or persists cookie values to logs/`config.json`/`ghosttv://` URIs, and exposes zero read endpoints.
 
 ## Development
 
@@ -103,16 +104,20 @@ GhostTV hosts two non-overlapping child Webviews inside one frameless OS window:
 
 ```bash
 pnpm install
+node scripts/bump-version.mjs --check  # Verify version files & CHANGELOG sync
 pnpm build:bridge     # Compile site adapters into stage-bridge.js
-pnpm test             # Run TypeScript adapter tests
+pnpm lint             # ESLint check
+pnpm typecheck        # TypeScript check
+pnpm test             # Run TypeScript adapter, vector & UI utility tests
 cargo test --manifest-path src-tauri/crates/ghost-core/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml --lib
 pnpm tauri dev        # Run desktop app natively (Windows)
 pnpm build:win        # Cross-compile Windows NSIS installer from Linux/WSL2
 ```
 
 ## Contributing a Site Adapter
 
-Adding a new streaming site (Douyu, Huya, Kick, Jellyfin, Plex, etc.) takes one self-contained TypeScript file + a unit test. See [CONTRIBUTING.md](./CONTRIBUTING.md) for the step-by-step guide.
+Adding a new streaming site (e.g. Vimeo, Niconico, Emby, etc.) takes one self-contained TypeScript file + shared watch-page vectors. See [CONTRIBUTING.md](./CONTRIBUTING.md) for the step-by-step guide.
 
 ## License
 
