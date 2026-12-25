@@ -1,3 +1,4 @@
+use crate::library::{sanitize_library, LibraryItem, MAX_FAVORITE_ITEMS, MAX_HISTORY_ITEMS};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
@@ -114,6 +115,10 @@ pub struct GhostConfig {
     #[serde(default = "default_true")]
     pub restore_game_focus: bool,
     pub last_url: String,
+    #[serde(default)]
+    pub history: Vec<LibraryItem>,
+    #[serde(default)]
+    pub favorites: Vec<LibraryItem>,
     pub geometry: WindowGeometry,
     pub hotkeys: HotkeyMap,
 }
@@ -133,6 +138,8 @@ impl Default for GhostConfig {
             boss_pause_media: true,
             restore_game_focus: true,
             last_url: "ghosttv://home".into(),
+            history: Vec::new(),
+            favorites: Vec::new(),
             geometry: WindowGeometry::default(),
             hotkeys: HotkeyMap::default(),
         }
@@ -155,6 +162,8 @@ impl GhostConfig {
         if self.last_url.trim().is_empty() {
             self.last_url = "ghosttv://home".into();
         }
+        self.history = sanitize_library(self.history, MAX_HISTORY_ITEMS);
+        self.favorites = sanitize_library(self.favorites, MAX_FAVORITE_ITEMS);
         self
     }
 
@@ -272,6 +281,8 @@ mod tests {
         assert!(decoded.boss_pause_media);
         assert!(decoded.restore_game_focus);
         assert!(decoded.memory_saver);
+        assert!(decoded.history.is_empty());
+        assert!(decoded.favorites.is_empty());
         assert_eq!(decoded.hotkeys.toggle_click_through, "Alt+Shift+G");
         assert_eq!(decoded.hotkeys.play_clipboard, "Ctrl+Alt+Shift+V");
         assert_eq!(decoded.hotkeys.cycle_corner, "Ctrl+Alt+Shift+C");
