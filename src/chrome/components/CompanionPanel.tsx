@@ -304,22 +304,24 @@ export function CompanionPanel({
       <section className="panel">
         <div className="panel-heading">内置站点适配器 · 一键切换</div>
         <div className="adapter-pills">
-          {SITE_ADAPTERS.map((adapter) => (
-            <button
-              type="button"
-              key={adapter.id}
-              className="adapter-pill"
-              onClick={() =>
-                void navigateStage(adapter.homeUrl).then(onStateChange)
-              }
-            >
-              <span
-                className="site-dot"
-                style={{ backgroundColor: adapter.accentColor }}
-              />
-              {adapter.name}
-            </button>
-          ))}
+          {SITE_ADAPTERS.filter((adapter) => Boolean(adapter.homeUrl)).map(
+            (adapter) => (
+              <button
+                type="button"
+                key={adapter.id}
+                className="adapter-pill"
+                onClick={() =>
+                  void navigateStage(adapter.homeUrl).then(onStateChange)
+                }
+              >
+                <span
+                  className="site-dot"
+                  style={{ backgroundColor: adapter.accentColor }}
+                />
+                {adapter.name}
+              </button>
+            ),
+          )}
           <button
             type="button"
             className="adapter-pill"

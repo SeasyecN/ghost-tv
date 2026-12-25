@@ -171,6 +171,59 @@
   text-overflow: ellipsis;
 }
 
+.extra-sites-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.extra-sites-label {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-right: 2px;
+  flex-shrink: 0;
+}
+
+.extra-site-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(17, 22, 37, 0.72);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.extra-site-pill:hover {
+  border-color: rgba(56, 189, 248, 0.48);
+  background: rgba(24, 32, 53, 0.92);
+  color: var(--text-primary);
+}
+
+.extra-site-pill.muted {
+  color: var(--text-muted);
+  border-style: dashed;
+  cursor: default;
+}
+
+.extra-site-pill.muted:hover {
+  border-color: var(--border-subtle);
+  background: rgba(17, 22, 37, 0.72);
+  color: var(--text-muted);
+}
+
+.extra-site-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
 .stage-url-form {
   display: flex;
   gap: 6px;

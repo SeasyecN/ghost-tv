@@ -45,6 +45,8 @@ interface LocalMedia {
   resumeKey: string;
 }
 
+const PRIMARY_SITE_IDS = new Set(["bilibili", "youtube", "twitch"]);
+
 const SITE_DESCRIPTIONS: Record<string, string> = {
   bilibili: "保留原画与原生弹幕 · 支持视频/番剧/直播",
   youtube: "自动纯净满窗 · 支持长视频与直播",
@@ -253,6 +255,15 @@ export function PlayerApp() {
     state.lastUrl &&
     state.lastUrl !== "ghosttv://home" &&
     /^https?:\/\//i.test(state.lastUrl);
+  const primaryAdapters = SITE_ADAPTERS.filter((adapter) =>
+    PRIMARY_SITE_IDS.has(adapter.id),
+  );
+  const extraAdapters = SITE_ADAPTERS.filter(
+    (adapter) => !PRIMARY_SITE_IDS.has(adapter.id) && Boolean(adapter.homeUrl),
+  );
+  const selfHostedAdapters = SITE_ADAPTERS.filter(
+    (adapter) => !PRIMARY_SITE_IDS.has(adapter.id) && !adapter.homeUrl,
+  );
 
   return (
     <div
@@ -312,7 +323,7 @@ export function PlayerApp() {
           className="stage-url-input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="粘贴 B站 / YouTube / Twitch 链接、BV号，或输入关键词搜索..."
+          placeholder="粘贴视频/直播/Jellyfin/Plex 链接、BV号或搜索词..."
         />
         <button type="submit" className="stage-url-submit">
           播放
@@ -326,7 +337,7 @@ export function PlayerApp() {
       )}
 
       <div className="quick-grid">
-        {SITE_ADAPTERS.map((adapter) => (
+        {primaryAdapters.map((adapter) => (
           <button
             type="button"
             key={adapter.id}
@@ -364,6 +375,39 @@ export function PlayerApp() {
           </div>
         </button>
       </div>
+
+      {(extraAdapters.length > 0 || selfHostedAdapters.length > 0) && (
+        <div className="extra-sites-strip">
+          <span className="extra-sites-label">更多站点</span>
+          {extraAdapters.map((adapter) => (
+            <button
+              type="button"
+              key={adapter.id}
+              className="extra-site-pill"
+              onClick={() => void navigateStage(adapter.homeUrl)}
+            >
+              <span
+                className="extra-site-dot"
+                style={{ backgroundColor: adapter.accentColor }}
+              />
+              {adapter.name}
+            </button>
+          ))}
+          {selfHostedAdapters.map((adapter) => (
+            <span
+              key={adapter.id}
+              className="extra-site-pill muted"
+              title={`请在上方地址栏直接输入自建 ${adapter.name} 服务地址`}
+            >
+              <span
+                className="extra-site-dot"
+                style={{ backgroundColor: adapter.accentColor }}
+              />
+              {adapter.name}（地址栏输入）
+            </span>
+          ))}
+        </div>
+      )}
 
       <LibraryPanel
         state={state}

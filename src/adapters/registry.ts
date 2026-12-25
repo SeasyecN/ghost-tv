@@ -1,5 +1,11 @@
 import { bilibiliAdapter } from "./bilibili";
+import { douyinAdapter } from "./douyin";
+import { douyuAdapter } from "./douyu";
 import { genericAdapter } from "./generic";
+import { huyaAdapter } from "./huya";
+import { jellyfinAdapter } from "./jellyfin";
+import { kickAdapter } from "./kick";
+import { plexAdapter } from "./plex";
 import { twitchAdapter } from "./twitch";
 import type { ResolvedNavigation, SiteAdapter, SiteAdapterId } from "./types";
 import { youtubeAdapter } from "./youtube";
@@ -8,6 +14,12 @@ export const SITE_ADAPTERS: readonly SiteAdapter[] = [
   bilibiliAdapter,
   youtubeAdapter,
   twitchAdapter,
+  douyuAdapter,
+  huyaAdapter,
+  douyinAdapter,
+  kickAdapter,
+  plexAdapter,
+  jellyfinAdapter,
 ];
 
 export const ALL_ADAPTERS: readonly SiteAdapter[] = [
@@ -34,7 +46,10 @@ export function matchAdapter(rawUrl: string): SiteAdapter {
   }
 
   for (const adapter of SITE_ADAPTERS) {
-    if (adapter.hostPatterns.some((pattern) => pattern.test(parsed.hostname))) {
+    if (
+      adapter.hostPatterns.some((pattern) => pattern.test(parsed.hostname)) ||
+      adapter.matchUrl?.(parsed) === true
+    ) {
       return adapter;
     }
   }

@@ -1,4 +1,14 @@
-export type SiteAdapterId = "bilibili" | "youtube" | "twitch" | "generic";
+export type SiteAdapterId =
+  | "bilibili"
+  | "youtube"
+  | "twitch"
+  | "douyu"
+  | "huya"
+  | "douyin"
+  | "kick"
+  | "jellyfin"
+  | "plex"
+  | "generic";
 
 export interface SiteAdapter {
   readonly id: SiteAdapterId;
@@ -7,6 +17,7 @@ export interface SiteAdapter {
   readonly accentColor: string;
   readonly homeUrl: string;
   readonly hostPatterns: readonly RegExp[];
+  readonly matchUrl?: (url: URL) => boolean;
   readonly watchPathPatterns: readonly RegExp[];
   readonly excludePathPatterns?: readonly RegExp[];
   readonly isWatchUrl?: (url: URL) => boolean;
