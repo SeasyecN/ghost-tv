@@ -177,6 +177,30 @@ mod tests {
         );
         assert!(wrong_token.starts_with("HTTP/1.1 401 Unauthorized\r\n"));
 
+        let missing_ct = send_raw_http(
+            &format!(
+                "POST /handoff HTTP/1.1\r\nHost: 127.0.0.1:17892\r\nOrigin: chrome-extension://abcdef\r\nX-GhostTV-Token: {TEST_TOKEN}\r\nContent-Length: 2\r\n\r\n{{}}"
+            ),
+            &log,
+        );
+        assert!(missing_ct.starts_with("HTTP/1.1 415 Unsupported Media Type\r\n"));
+
+        let plain_ct = send_raw_http(
+            &format!(
+                "POST /handoff HTTP/1.1\r\nHost: 127.0.0.1:17892\r\nOrigin: chrome-extension://abcdef\r\nX-GhostTV-Token: {TEST_TOKEN}\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\n{{}}"
+            ),
+            &log,
+        );
+        assert!(plain_ct.starts_with("HTTP/1.1 415 Unsupported Media Type\r\n"));
+
+        let jsonp_ct = send_raw_http(
+            &format!(
+                "POST /handoff HTTP/1.1\r\nHost: 127.0.0.1:17892\r\nOrigin: chrome-extension://abcdef\r\nX-GhostTV-Token: {TEST_TOKEN}\r\nContent-Type: application/jsonp\r\nContent-Length: 2\r\n\r\n{{}}"
+            ),
+            &log,
+        );
+        assert!(jsonp_ct.starts_with("HTTP/1.1 415 Unsupported Media Type\r\n"));
+
         let missing_host = send_raw_http("GET /health HTTP/1.1\r\n\r\n", &log);
         assert!(missing_host.starts_with("HTTP/1.1 403 Forbidden\r\n"));
 
@@ -221,7 +245,7 @@ mod tests {
         .to_string();
 
         let req = format!(
-            "POST /handoff HTTP/1.1\r\nHost: 127.0.0.1:17892\r\nOrigin: chrome-extension://abcdef\r\nX-GhostTV-Token: {TEST_TOKEN}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            "POST /handoff HTTP/1.1\r\nHost: 127.0.0.1:17892\r\nOrigin: chrome-extension://abcdef\r\nX-GhostTV-Token: {TEST_TOKEN}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}",
             payload.len(),
             payload
         );

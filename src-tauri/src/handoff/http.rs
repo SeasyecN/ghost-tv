@@ -253,20 +253,28 @@ fn handle_handoff<C, F>(
     }
 
     // Enforce Content-Type & pairing token BEFORE reading any request body.
-    if let Some(ref ct) = headers.content_type {
-        let lower = ct.trim().to_ascii_lowercase();
-        if !lower.starts_with("application/json") {
-            let stream = reader.into_inner();
-            let _ = write_json_error(
-                stream,
-                deadline,
-                415,
-                "Unsupported Media Type",
-                Some(origin),
-                "unsupported_media_type",
-            );
-            return;
-        }
+    let content_type_ok = headers
+        .content_type
+        .as_deref()
+        .map(|ct| {
+            ct.split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .eq_ignore_ascii_case("application/json")
+        })
+        .unwrap_or(false);
+    if !content_type_ok {
+        let stream = reader.into_inner();
+        let _ = write_json_error(
+            stream,
+            deadline,
+            415,
+            "Unsupported Media Type",
+            Some(origin),
+            "unsupported_media_type",
+        );
+        return;
     }
 
     let provided_token = headers.token.as_deref().unwrap_or("");

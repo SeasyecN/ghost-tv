@@ -101,7 +101,117 @@ fn write_private_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn current_user_sid_string() -> std::io::Result<String> {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
+    use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+    use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    let mut token = HANDLE::default();
+    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }
+        .map_err(|_| std::io::Error::other("open process token failed"))?;
+
+    let result = (|| -> std::io::Result<String> {
+        let mut needed: u32 = 0;
+        let _ = unsafe { GetTokenInformation(token, TokenUser, None, 0, &mut needed) };
+        if needed == 0 || needed > 64 * 1024 {
+            return Err(std::io::Error::other("query token user size failed"));
+        }
+
+        let mut buf = vec![0u64; (needed as usize).div_ceil(8)];
+        unsafe {
+            GetTokenInformation(
+                token,
+                TokenUser,
+                Some(buf.as_mut_ptr().cast()),
+                needed,
+                &mut needed,
+            )
+        }
+        .map_err(|_| std::io::Error::other("get token user failed"))?;
+
+        let user = unsafe { &*(buf.as_ptr() as *const TOKEN_USER) };
+        let mut sid_pwstr = PWSTR::null();
+        unsafe { ConvertSidToStringSidW(user.User.Sid, &mut sid_pwstr) }
+            .map_err(|_| std::io::Error::other("convert sid to string failed"))?;
+
+        let sid = unsafe { sid_pwstr.to_string() }
+            .map_err(|_| std::io::Error::other("decode sid string failed"))?;
+        unsafe {
+            let _ = LocalFree(Some(HLOCAL(sid_pwstr.0.cast())));
+        }
+        Ok(sid)
+    })();
+
+    unsafe {
+        let _ = CloseHandle(token);
+    }
+    result
+}
+
+#[cfg(windows)]
+fn write_private_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::io::FromRawHandle;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Authorization::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    };
+    use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
+    use windows::Win32::Storage::FileSystem::{
+        CreateFileW, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_WRITE, FILE_SHARE_NONE,
+    };
+
+    let sid = current_user_sid_string()?;
+    // Protected DACL: remove inherited broad access; grant full access only to current user,
+    // SYSTEM, and built-in Administrators (browsers running as the same user can still read).
+    let sddl = format!("D:P(A;;FA;;;{sid})(A;;FA;;;SY)(A;;FA;;;BA)");
+    let sddl_wide: Vec<u16> = sddl.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut sd = PSECURITY_DESCRIPTOR::default();
+    unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            PCWSTR::from_raw(sddl_wide.as_ptr()),
+            SDDL_REVISION_1,
+            &mut sd,
+            None,
+        )
+    }
+    .map_err(|_| std::io::Error::other("build protected security descriptor failed"))?;
+
+    let sa = SECURITY_ATTRIBUTES {
+        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: sd.0,
+        bInheritHandle: false.into(),
+    };
+    let path_wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let handle_res = unsafe {
+        CreateFileW(
+            PCWSTR::from_raw(path_wide.as_ptr()),
+            FILE_GENERIC_WRITE.0,
+            FILE_SHARE_NONE,
+            Some(&sa),
+            CREATE_ALWAYS,
+            FILE_ATTRIBUTE_NORMAL,
+            None,
+        )
+    };
+    unsafe {
+        let _ = LocalFree(Some(HLOCAL(sd.0)));
+    }
+    let handle = handle_res.map_err(|_| std::io::Error::other("create private file failed"))?;
+    let mut file = unsafe { fs::File::from_raw_handle(handle.0) };
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+#[cfg(not(any(unix, windows)))]
 fn write_private_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut file = fs::OpenOptions::new()
         .write(true)
@@ -110,6 +220,89 @@ fn write_private_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         .open(path)?;
     file.write_all(bytes)?;
     file.sync_all()
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    fn read_file_dacl_sddl(path: &Path) -> String {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::{PCWSTR, PWSTR};
+        use windows::Win32::Foundation::{LocalFree, HLOCAL};
+        use windows::Win32::Security::Authorization::{
+            ConvertSecurityDescriptorToStringSecurityDescriptorW, SDDL_REVISION_1,
+        };
+        use windows::Win32::Security::{
+            GetFileSecurityW, DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
+        };
+
+        let path_wide: Vec<u16> = path
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut needed: u32 = 0;
+        let _ = unsafe {
+            GetFileSecurityW(
+                PCWSTR::from_raw(path_wide.as_ptr()),
+                DACL_SECURITY_INFORMATION.0,
+                None,
+                0,
+                &mut needed,
+            )
+        };
+        assert!(needed > 0);
+        let mut buf = vec![0u8; needed as usize];
+        let ok = unsafe {
+            GetFileSecurityW(
+                PCWSTR::from_raw(path_wide.as_ptr()),
+                DACL_SECURITY_INFORMATION.0,
+                Some(PSECURITY_DESCRIPTOR(buf.as_mut_ptr().cast())),
+                needed,
+                &mut needed,
+            )
+        };
+        assert!(ok.as_bool());
+        let mut sddl_pwstr = PWSTR::null();
+        unsafe {
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                PSECURITY_DESCRIPTOR(buf.as_mut_ptr().cast()),
+                SDDL_REVISION_1,
+                DACL_SECURITY_INFORMATION,
+                &mut sddl_pwstr,
+                None,
+            )
+        }
+        .expect("convert sd to sddl");
+        let sddl = unsafe { sddl_pwstr.to_string() }.expect("sddl utf16");
+        unsafe {
+            let _ = LocalFree(Some(HLOCAL(sddl_pwstr.0.cast())));
+        }
+        sddl
+    }
+
+    #[test]
+    fn windows_pairing_file_uses_protected_private_dacl() {
+        let dir = std::env::temp_dir().join(format!("ghosttv-acl-test-{}", std::process::id()));
+        let path = dir.join("handoff-pairing.json");
+        let _ = fs::remove_dir_all(&dir);
+
+        let token = regenerate_pairing_token(&path).expect("write pairing token");
+        assert_eq!(token.len(), 64);
+
+        let user_sid = current_user_sid_string().expect("current user sid");
+        let sddl = read_file_dacl_sddl(&path);
+        assert!(sddl.starts_with("D:P("), "expected protected DACL, got {sddl}");
+        assert!(sddl.contains(&format!(";;;{user_sid})")), "missing user SID in {sddl}");
+        assert!(sddl.contains(";;;SY)"), "missing SYSTEM ACE in {sddl}");
+        assert!(sddl.contains(";;;BA)"), "missing Administrators ACE in {sddl}");
+        assert!(!sddl.contains(";;;WD)"), "must not grant Everyone: {sddl}");
+        assert!(!sddl.contains(";;;BU)"), "must not grant Users: {sddl}");
+        assert!(!sddl.contains(";;;AU)"), "must not grant Authenticated Users: {sddl}");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(windows)]

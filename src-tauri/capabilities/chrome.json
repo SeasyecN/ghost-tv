@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "chrome",
+  "description": "Minimum-privilege IPC capability for the local GhostTV chrome bar and settings drawer only. Omits `windows` so permissions never leak to other webviews.",
+  "local": true,
+  "webviews": ["chrome"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging"
+  ]
+}

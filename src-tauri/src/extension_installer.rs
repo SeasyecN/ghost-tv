@@ -267,10 +267,12 @@ fn resolve_extension_dir(app: &AppHandle) -> PathBuf {
 }
 
 fn resolve_embedded_dest(target_dir: &Path, rel_path: &str) -> std::io::Result<PathBuf> {
+    let has_invalid_segment = rel_path.split('/').any(|seg| matches!(seg, "" | "." | ".."));
     let rel = Path::new(rel_path);
     if rel_path.is_empty()
         || rel_path.contains('\\')
         || rel.is_absolute()
+        || has_invalid_segment
         || !rel
             .components()
             .all(|component| matches!(component, std::path::Component::Normal(_)))
@@ -561,6 +563,9 @@ mod tests {
         assert!(resolve_embedded_dest(base, "../evil.js").is_err());
         assert!(resolve_embedded_dest(base, "lib/../evil.js").is_err());
         assert!(resolve_embedded_dest(base, "lib/./pairing.js").is_err());
+        assert!(resolve_embedded_dest(base, "lib//pairing.js").is_err());
+        assert!(resolve_embedded_dest(base, "lib/pairing.js/").is_err());
+        assert!(resolve_embedded_dest(base, "./pairing.js").is_err());
         assert!(resolve_embedded_dest(base, "/abs/path.js").is_err());
         assert!(resolve_embedded_dest(base, r"lib\pairing.js").is_err());
         assert!(resolve_embedded_dest(base, "").is_err());

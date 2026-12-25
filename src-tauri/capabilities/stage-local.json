@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "stage-local",
+  "description": "Minimum-privilege IPC capability for the local GhostTV home/player stage page (player.html) only. Remote video sites never receive privileged IPC.",
+  "local": true,
+  "webviews": ["stage"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}
