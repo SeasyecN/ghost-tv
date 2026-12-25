@@ -282,6 +282,36 @@ mod tests {
         sddl
     }
 
+    fn assert_protected_private_dacl_sddl(sddl: &str, user_sid: &str) {
+        let Some(body) = sddl.strip_prefix("D:P(").and_then(|s| s.strip_suffix(')')) else {
+            panic!("expected protected DACL SDDL, got {sddl}");
+        };
+        let mut saw_user = false;
+        let mut saw_sy = false;
+        let mut saw_ba = false;
+        let is_builtin_admin = user_sid.ends_with("-500");
+
+        for ace in body.split(")(") {
+            let fields: Vec<&str> = ace.split(';').collect();
+            assert_eq!(fields.len(), 6, "unexpected ACE format in {sddl}");
+            assert_eq!(fields[0], "A", "expected allow ACE only in {sddl}");
+            let trustee = fields[5];
+            if trustee == user_sid || (is_builtin_admin && trustee == "LA") {
+                saw_user = true;
+            } else if trustee == "SY" || trustee == "S-1-5-18" {
+                saw_sy = true;
+            } else if trustee == "BA" || trustee == "S-1-5-32-544" {
+                saw_ba = true;
+            } else {
+                panic!("unexpected trustee '{trustee}' in {sddl}");
+            }
+        }
+
+        assert!(saw_user, "missing user SID ({user_sid}) in {sddl}");
+        assert!(saw_sy, "missing SYSTEM ACE in {sddl}");
+        assert!(saw_ba, "missing Administrators ACE in {sddl}");
+    }
+
     #[test]
     fn windows_pairing_file_uses_protected_private_dacl() {
         let dir = std::env::temp_dir().join(format!("ghosttv-acl-test-{}", std::process::id()));
@@ -293,13 +323,14 @@ mod tests {
 
         let user_sid = current_user_sid_string().expect("current user sid");
         let sddl = read_file_dacl_sddl(&path);
-        assert!(sddl.starts_with("D:P("), "expected protected DACL, got {sddl}");
-        assert!(sddl.contains(&format!(";;;{user_sid})")), "missing user SID in {sddl}");
-        assert!(sddl.contains(";;;SY)"), "missing SYSTEM ACE in {sddl}");
-        assert!(sddl.contains(";;;BA)"), "missing Administrators ACE in {sddl}");
-        assert!(!sddl.contains(";;;WD)"), "must not grant Everyone: {sddl}");
-        assert!(!sddl.contains(";;;BU)"), "must not grant Users: {sddl}");
-        assert!(!sddl.contains(";;;AU)"), "must not grant Authenticated Users: {sddl}");
+        assert_protected_private_dacl_sddl(&sddl, &user_sid);
+
+        // GitHub Actions `windows-latest` runs as built-in Administrator (RID -500),
+        // which Windows SDDL compresses to the `LA` alias.
+        assert_protected_private_dacl_sddl(
+            "D:P(A;;FA;;;LA)(A;;FA;;;SY)(A;;FA;;;BA)",
+            "S-1-5-21-1234567890-1234567890-1234567890-500",
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }
