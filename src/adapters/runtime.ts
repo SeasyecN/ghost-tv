@@ -337,7 +337,7 @@ function initGhostTvBridge(): void {
   }
 
   const bridge: GhostTvBridge = {
-    version: "0.3.3",
+    version: "0.4.0",
     setPureMode(enabled: boolean, silent = false) {
       pureModeEnabled = enabled;
       window.__GHOST_TV_PURE_PREF__ = enabled;

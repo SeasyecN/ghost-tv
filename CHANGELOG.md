@@ -2,6 +2,15 @@
 
 All notable changes to **GhostTV** are documented in this file.
 
+## v0.4.0 (2026-12-25)
+
+### 亮点摘要 / Highlights
+- **新增 6 个站点适配器（斗鱼 / 虎牙 / 抖音网页版 / Kick / Jellyfin / Plex）**：覆盖桌面端适配器（含自建实例 `matchUrl` 检测）、共享 `watch-page-vectors.json` 校验、`ghost-core` `resource_filter` 端口与 `#` 路由解析、首页紧凑「更多站点」药丸栏（保留顶部 2×2 主力卡片）以及浏览器扩展悬浮 `👻 摸鱼` 胶囊（仅扩展 5 个公网固定域与 `app.plex.tv`，**Cookie 白名单仍严格限定 `.bilibili.com` / `.youtube.com` / `.twitch.tv`，不添加 `<all_urls>`**）。
+- **观看历史与快捷收藏**：新增 `ghost-core::library` 模块、WebView2 `DocumentTitleChanged` 标题采集与 5 个 IPC 命令；首页与设置抽屉共用 `LibraryPanel`（支持最近观看、收藏置顶、删除、二次确认清空），顶栏新增收藏星标，统一去重常见追踪查询参数（`vd_source`、`trackid` 等）并清理 `-bilibili` 后缀，同时过滤 OAuth/搜索等非内容页写入 `lastUrl`。
+- **本地视频续播 & 热键录制增强**：本地视频播放器支持最多 30 条断点续播记录，首页热键速览扩充至 8 项；热键录制器新增支持 `NumpadEnter` 与媒体键。
+- **安全与稳定性加固（P1 / P2）**：插件释放路径按原始 `/` 段显式拒绝 `.` 与 `..`；Windows `handoff-pairing.json` 写入时启用受保护 `D:P` DACL 并在启动时自动升级历史文件 ACL；`/handoff` 强制校验 `Content-Type: application/json`（否则返回 `415`）；拆分 `chrome.json` / `stage-local.json` 能力文件（不设 `windows`、禁 `remote`、仅 `local: true`）并收紧 CSP；`ActivePageUrlTracker` 在导航失败/取消时回滚而不覆盖新导航；TopBar 在 320px 最小宽度下保持全部按钮可见；统一托盘、OSD 与报错文案为简体中文。
+- **New Site Adapters, Library, Local Resume & Security Hardening**: Added Douyu, Huya, Douyin Web, Kick, Jellyfin, and Plex adapters with shared watch-page vectors and companion pill support (cookie whitelist unchanged and no `<all_urls>`); added Watch History & Favorites with tracking-param deduplication and non-content `lastUrl` filtering; added local video resume and `NumpadEnter`/media-key hotkey recording; hardened extension path checks, Windows pairing-file `D:P` DACL (including startup upgrade), mandatory `Content-Type: application/json`, split local-only capabilities + strict CSP, failed-navigation filter URL rollback, 320px TopBar layout, `zh-CN` copy, and CI verification for `CHANGELOG.md` sync, `src-tauri` tests, and capability isolation.
+
 ## v0.3.3 (2026-12-25)
 
 ### 亮点摘要 / Highlights

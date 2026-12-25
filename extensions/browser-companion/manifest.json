@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GhostTV Companion — 一键摸鱼",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "一键将 B站 / YouTube / Twitch / 斗鱼 / 虎牙 / 抖音 / Kick / Plex 或当前视频页面发送到 GhostTV 悬浮穿透播放，自动同步播放进度并暂停浏览器原视频。",
   "icons": {
     "32": "icons/icon-32.png",
