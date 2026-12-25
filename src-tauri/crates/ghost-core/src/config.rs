@@ -114,6 +114,10 @@ pub struct GhostConfig {
     pub boss_pause_media: bool,
     #[serde(default = "default_true")]
     pub restore_game_focus: bool,
+    #[serde(default)]
+    pub remember_click_through: bool,
+    #[serde(default)]
+    pub last_click_through: bool,
     pub last_url: String,
     #[serde(default)]
     pub history: Vec<LibraryItem>,
@@ -137,6 +141,8 @@ impl Default for GhostConfig {
             minimize_to_tray: true,
             boss_pause_media: true,
             restore_game_focus: true,
+            remember_click_through: false,
+            last_click_through: false,
             last_url: "ghosttv://home".into(),
             history: Vec::new(),
             favorites: Vec::new(),
@@ -281,6 +287,8 @@ mod tests {
         assert!(decoded.boss_pause_media);
         assert!(decoded.restore_game_focus);
         assert!(decoded.memory_saver);
+        assert!(!decoded.remember_click_through);
+        assert!(!decoded.last_click_through);
         assert!(decoded.history.is_empty());
         assert!(decoded.favorites.is_empty());
         assert_eq!(decoded.hotkeys.toggle_click_through, "Alt+Shift+G");
@@ -317,6 +325,8 @@ mod tests {
         let mut custom = decoded;
         custom.restore_game_focus = false;
         custom.memory_saver = false;
+        custom.remember_click_through = true;
+        custom.last_click_through = true;
         custom.hotkeys.cycle_corner = " Numpad0 ".into();
         let custom = custom.sanitized();
         assert_eq!(custom.hotkeys.cycle_corner, "Numpad0");
@@ -326,6 +336,8 @@ mod tests {
         assert_eq!(custom, round_tripped);
         assert!(!round_tripped.restore_game_focus);
         assert!(!round_tripped.memory_saver);
+        assert!(round_tripped.remember_click_through);
+        assert!(round_tripped.last_click_through);
         assert_eq!(round_tripped.hotkeys.cycle_corner, "Numpad0");
     }
 }

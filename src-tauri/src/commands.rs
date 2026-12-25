@@ -1,3 +1,4 @@
+use crate::autostart;
 use crate::extension_installer;
 use crate::handoff;
 use crate::hotkeys::HotkeyRegistry;
@@ -73,6 +74,12 @@ pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot
         if let Some(v) = patch.restore_game_focus {
             rt.config.restore_game_focus = v;
         }
+        if let Some(v) = patch.remember_click_through {
+            rt.config.remember_click_through = v;
+            if v {
+                rt.config.last_click_through = rt.click_through;
+            }
+        }
         if let Some(v) = patch.pure_mode {
             rt.config.pure_mode = v;
         }
@@ -112,6 +119,18 @@ pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot
     state.save_config();
     emit_state(&app);
     state.snapshot()
+}
+
+#[tauri::command]
+pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<AppStateSnapshot, String> {
+    autostart::set_enabled(enabled)?;
+    let state = app.state::<AppState>();
+    {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        rt.autostart = enabled;
+    }
+    emit_state(&app);
+    Ok(state.snapshot())
 }
 
 #[tauri::command]

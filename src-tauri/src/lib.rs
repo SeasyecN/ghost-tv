@@ -1,3 +1,4 @@
+mod autostart;
 mod commands;
 mod extension_installer;
 mod handoff;
@@ -165,6 +166,10 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         extension_installer::sync_extension_pairing_if_installed(app.handle(), &pairing_token);
     }
 
+    let autostart_enabled = autostart::is_enabled();
+    let restore_locked =
+        initial.auto_ghost || (config.remember_click_through && config.last_click_through);
+
     app.manage(AppState {
         runtime: Mutex::new(RuntimeState {
             config,
@@ -173,6 +178,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             current_url: initial.current_url,
             is_local_stage: initial.is_local,
             click_through: false,
+            autostart: autostart_enabled,
             drawer_open: false,
             visible: true,
             visibility_seq: 0,
@@ -191,7 +197,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     });
 
     setup_tray(app)?;
-    if initial.auto_ghost {
+    if restore_locked {
         apply_click_through(app.handle(), true, true);
     }
 
@@ -247,6 +253,7 @@ pub fn run() {
             commands::set_click_through,
             commands::set_drawer_open,
             commands::update_settings,
+            commands::set_autostart,
             commands::update_hotkeys,
             commands::reset_hotkeys,
             commands::get_pairing_info,

@@ -127,15 +127,27 @@ pub(crate) fn apply_click_through(app: &AppHandle, enabled: bool, show_toast_if_
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
-    let (changed, unlock_combo) = {
+    let (changed, should_save_lock, unlock_combo) = {
         let mut rt = state.runtime.lock().expect("runtime lock");
         let changed = rt.click_through != enabled;
+        let should_save_lock =
+            rt.config.remember_click_through && rt.config.last_click_through != enabled;
         rt.click_through = enabled;
+        if rt.config.remember_click_through {
+            rt.config.last_click_through = enabled;
+        }
         if enabled {
             rt.drawer_open = false;
         }
-        (changed, rt.config.hotkeys.toggle_click_through.clone())
+        (
+            changed,
+            should_save_lock,
+            rt.config.hotkeys.toggle_click_through.clone(),
+        )
     };
+    if should_save_lock {
+        state.save_config();
+    }
 
     if let Some(window) = app.get_window(MAIN_WINDOW_LABEL) {
         state
