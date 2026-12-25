@@ -51,7 +51,7 @@
 
 .omnibox-form {
   flex: 1;
-  min-width: 90px;
+  min-width: 48px;
   height: 26px;
   display: flex;
   align-items: center;
@@ -552,9 +552,50 @@ input[type="range"] {
   color: #fde68a;
 }
 
-@media (max-width: 440px) {
+@media (max-width: 480px) {
   .brand-label,
   .ghost-label {
+    display: none;
+  }
+}
+
+@media (max-width: 440px) {
+  .topbar {
+    padding: 0 4px;
+    gap: 2px;
+  }
+
+  .drag-brand {
+    padding: 4px;
+  }
+
+  .nav-group {
+    gap: 1px;
+  }
+
+  .icon-btn {
+    width: 24px;
+    height: 24px;
+  }
+
+  .omnibox-form {
+    min-width: 0;
+    padding: 0 6px;
+  }
+
+  .opacity-chip {
+    padding: 0 5px;
+    font-size: 10px;
+  }
+
+  .ghost-btn {
+    height: 24px;
+    padding: 0 6px;
+  }
+}
+
+@media (max-width: 360px) {
+  .opacity-chip {
     display: none;
   }
 }
