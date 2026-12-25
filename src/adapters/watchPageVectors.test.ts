@@ -40,4 +40,16 @@ describe("browser companion watch-page parity", () => {
       );
     }
   });
+
+  it("does not auto-match arbitrary self-hosted instances in content.js", () => {
+    for (const url of [
+      ...vectors.selfHostedWatchPages,
+      ...vectors.selfHostedNonWatchPages,
+    ]) {
+      expect(
+        isSupportedWatchPage(url),
+        `expected self-hosted URL excluded from content.js pill: ${url}`,
+      ).toBe(false);
+    }
+  });
 });

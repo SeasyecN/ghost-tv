@@ -13,6 +13,22 @@
     "#movie_player video.html5-main-video",
     "ytd-player video",
     ".video-player__container video",
+    "#__h5player video",
+    ".layout-Player-video video",
+    "#js-player-video video",
+    "#hy-video",
+    "#player-video video",
+    "#liveRoomObj video",
+    '[data-e2e="feed-active-video"] video',
+    ".xgplayer video",
+    ".douyin-player video",
+    "#video-player",
+    '[data-testid="video-player"] video',
+    "#video-holder video",
+    ".videoPlayerContainer video",
+    "video.htmlvideoplayer",
+    '[class*="VideoPlayer-"] video',
+    '[class*="FullPlayer-"] video',
   ];
 
   let savedPauseSource = true;
@@ -314,6 +330,69 @@
       );
     }
 
+    // Douyu (live rooms, topic rooms with numeric rid, and VOD show pages)
+    if (host === "v.douyu.com") {
+      return /^\/show\/[A-Za-z0-9_-]+\/?$/.test(path);
+    }
+    if (host === "douyu.com" || host === "www.douyu.com" || host === "m.douyu.com") {
+      if (/^\/\d+\/?$/.test(path)) {
+        return true;
+      }
+      return (
+        /^\/topic\/[A-Za-z0-9_-]+\/?$/.test(path) &&
+        /^\d+$/.test(parsed.searchParams.get("rid") || "")
+      );
+    }
+
+    // Huya (live rooms, excluding directory/help/account routes)
+    if (host === "huya.com" || host === "www.huya.com" || host === "m.huya.com") {
+      const match = path.match(/^\/([A-Za-z0-9_-]{2,32})\/?$/);
+      if (!match) {
+        return false;
+      }
+      return !/^(g|l|v|search|video|download|myfollow|rank|cache|zt|match|live|i|about|help|login|register|udb|pc|app|api|static|images)$/i.test(
+        match[1]
+      );
+    }
+
+    // Douyin (videos, notes, modal_id overlays, and live rooms)
+    if (host === "live.douyin.com") {
+      return /^\/\d+\/?$/.test(path);
+    }
+    if (host === "douyin.com" || host === "www.douyin.com") {
+      if (/^\/(?:video|note)\/\d+\/?$/.test(path)) {
+        return true;
+      }
+      return /^\d+$/.test(parsed.searchParams.get("modal_id") || "");
+    }
+
+    // Kick (live channels and VODs, excluding browse/help/account routes)
+    if (host === "kick.com" || host === "www.kick.com") {
+      const excluded =
+        /^(browse|categories|search|following|subscriptions|settings|dashboard|terms|privacy|community-guidelines|help|about|careers|login|signup|drops|clips|mobile)$/i;
+      if (/^\/video\/[A-Za-z0-9_-]+\/?$/i.test(path)) {
+        return true;
+      }
+      const vodMatch = path.match(
+        /^\/([A-Za-z0-9_-]{2,32})\/videos\/[A-Za-z0-9_-]+\/?$/i
+      );
+      if (vodMatch) {
+        return !excluded.test(vodMatch[1]);
+      }
+      const chanMatch = path.match(/^\/([A-Za-z0-9_-]{2,32})\/?$/);
+      if (!chanMatch) {
+        return false;
+      }
+      return !excluded.test(chanMatch[1]);
+    }
+
+    // Plex hosted web app (self-hosted instances use popup/bookmarklet activeTab)
+    if (host === "app.plex.tv") {
+      return /^#!?\/(?:video|player|server\/[^/]+\/play)(?:\/|\?|$)/i.test(
+        parsed.hash
+      );
+    }
+
     return false;
   }
 
@@ -325,7 +404,16 @@
       host === "youtube.com" ||
       host.endsWith(".youtube.com") ||
       host === "twitch.tv" ||
-      host.endsWith(".twitch.tv")
+      host.endsWith(".twitch.tv") ||
+      host === "douyu.com" ||
+      host.endsWith(".douyu.com") ||
+      host === "huya.com" ||
+      host.endsWith(".huya.com") ||
+      host === "douyin.com" ||
+      host.endsWith(".douyin.com") ||
+      host === "kick.com" ||
+      host.endsWith(".kick.com") ||
+      host === "app.plex.tv"
     );
   }
 

@@ -8,7 +8,7 @@ import {
 import vectors from "./watch-page-vectors.json";
 
 describe("site adapter registry", () => {
-  it("matches supported sites by hostname", () => {
+  it("matches supported sites by hostname and instance URL rules", () => {
     expect(matchAdapter("https://www.bilibili.com/video/BV1xx411c7mD").id).toBe(
       "bilibili",
     );
@@ -20,14 +20,45 @@ describe("site adapter registry", () => {
     );
     expect(matchAdapter("https://youtu.be/dQw4w9WgXcQ").id).toBe("youtube");
     expect(matchAdapter("https://www.twitch.tv/shroud").id).toBe("twitch");
+    expect(matchAdapter("https://www.douyu.com/123456").id).toBe("douyu");
+    expect(matchAdapter("https://v.douyu.com/show/abcDEF-123").id).toBe("douyu");
+    expect(matchAdapter("https://www.huya.com/660000").id).toBe("huya");
+    expect(matchAdapter("https://live.douyin.com/1234567890").id).toBe("douyin");
+    expect(matchAdapter("https://www.douyin.com/video/7123456789012345678").id).toBe(
+      "douyin",
+    );
+    expect(matchAdapter("https://kick.com/xqc").id).toBe("kick");
+    expect(matchAdapter("http://192.168.1.10:8096/web/index.html#!/home").id).toBe(
+      "jellyfin",
+    );
+    expect(
+      matchAdapter("https://media.example.com/jellyfin/web/index.html#!/movies").id,
+    ).toBe("jellyfin");
+    expect(matchAdapter("https://app.plex.tv/desktop/").id).toBe("plex");
+    expect(
+      matchAdapter("http://192.168.1.10:32400/web/index.html#!/server/abc/details").id,
+    ).toBe("plex");
+    expect(
+      matchAdapter("https://plex.example.com/web/index.html#!/server/abc/play?key=1").id,
+    ).toBe("plex");
+    expect(matchAdapter("https://example.com/web/index.html#!/login").id).toBe(
+      "generic",
+    );
     expect(matchAdapter("https://example.com/movie").id).toBe("generic");
   });
 
   it("distinguishes watch pages from browse/profile pages via shared vectors", () => {
-    for (const url of [...vectors.watchPages, ...vectors.shortLinkWatchPages]) {
+    for (const url of [
+      ...vectors.watchPages,
+      ...vectors.shortLinkWatchPages,
+      ...vectors.selfHostedWatchPages,
+    ]) {
       expect(isWatchPage(url), `expected watch page: ${url}`).toBe(true);
     }
-    for (const url of vectors.nonWatchPages) {
+    for (const url of [
+      ...vectors.nonWatchPages,
+      ...vectors.selfHostedNonWatchPages,
+    ]) {
       expect(isWatchPage(url), `expected non-watch page: ${url}`).toBe(false);
     }
     expect(isWatchPage("https://www.twitch.tv/directory/following")).toBe(

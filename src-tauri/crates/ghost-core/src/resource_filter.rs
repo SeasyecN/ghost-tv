@@ -16,12 +16,20 @@ enum WatchSite<'a> {
     Bilibili,
     YouTube { video_id: Option<&'a str> },
     Twitch,
+    Douyu,
+    Huya,
+    Douyin,
+    Kick,
+    Jellyfin,
+    Plex,
 }
 
 struct ParsedUrl<'a> {
     host: &'a str,
+    port: Option<&'a str>,
     path: &'a str,
     query: &'a str,
+    fragment: &'a str,
 }
 
 const BILIBILI_EXCLUDED_HOSTS: &[&str] = &[
@@ -46,6 +54,33 @@ const TWITCH_EXCLUDED_SEGMENTS: &[&str] = &[
     "jobs",
     "login",
     "signup",
+];
+
+const HUYA_EXCLUDED_SEGMENTS: &[&str] = &[
+    "g", "l", "v", "search", "video", "download", "myfollow", "rank", "cache", "zt", "match",
+    "live", "i", "about", "help", "login", "register", "udb", "pc", "app", "api", "static",
+    "images",
+];
+
+const KICK_EXCLUDED_SEGMENTS: &[&str] = &[
+    "browse",
+    "categories",
+    "search",
+    "following",
+    "subscriptions",
+    "settings",
+    "dashboard",
+    "terms",
+    "privacy",
+    "community-guidelines",
+    "help",
+    "about",
+    "careers",
+    "login",
+    "signup",
+    "drops",
+    "clips",
+    "mobile",
 ];
 
 const PROTECTED_HOSTS: &[&str] = &[
@@ -125,11 +160,14 @@ fn parse_http_url(raw: &str) -> Option<ParsedUrl<'_>> {
         .rsplit_once('@')
         .map(|(_, hp)| hp)
         .unwrap_or(authority);
-    let (raw_host, is_ipv6) = strip_optional_port(host_port)?;
+    let (raw_host, port, is_ipv6) = strip_optional_port(host_port)?;
     let host = normalize_host(raw_host, is_ipv6)?;
 
     let tail = &rest[authority_end..];
-    let without_frag = tail.split('#').next().unwrap_or(tail);
+    let (without_frag, fragment) = match tail.find('#') {
+        Some(idx) => (&tail[..idx], &tail[idx..]),
+        None => (tail, ""),
+    };
     let (path, query) = if let Some(after_q) = without_frag.strip_prefix('?') {
         ("/", after_q)
     } else if let Some((p, q)) = without_frag.split_once('?') {
@@ -140,10 +178,16 @@ fn parse_http_url(raw: &str) -> Option<ParsedUrl<'_>> {
         (without_frag, "")
     };
 
-    Some(ParsedUrl { host, path, query })
+    Some(ParsedUrl {
+        host,
+        port,
+        path,
+        query,
+        fragment,
+    })
 }
 
-fn strip_optional_port(host_port: &str) -> Option<(&str, bool)> {
+fn strip_optional_port(host_port: &str) -> Option<(&str, Option<&str>, bool)> {
     if host_port.is_empty() {
         return None;
     }
@@ -154,22 +198,25 @@ fn strip_optional_port(host_port: &str) -> Option<(&str, bool)> {
             return None;
         }
         let after = &bracket_rest[close + 1..];
-        if let Some(port) = after.strip_prefix(':') {
-            if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+        let port = if let Some(p) = after.strip_prefix(':') {
+            if p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
             }
-        } else if !after.is_empty() {
+            Some(p)
+        } else if after.is_empty() {
+            None
+        } else {
             return None;
-        }
-        return Some((inner, true));
+        };
+        return Some((inner, port, true));
     }
     if let Some((host, port)) = host_port.rsplit_once(':') {
         if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
-        return Some((host, false));
+        return Some((host, Some(port), false));
     }
-    Some((host_port, false))
+    Some((host_port, None, false))
 }
 
 fn normalize_host(raw_host: &str, is_ipv6: bool) -> Option<&str> {
@@ -244,7 +291,215 @@ fn classify_watch_page<'a>(page: &ParsedUrl<'a>) -> Option<WatchSite<'a>> {
         }
     }
 
+    if host_eq(page.host, "v.douyu.com") {
+        let show_id = single_segment_after(page.path, "/show/")?;
+        return is_slug(show_id).then_some(WatchSite::Douyu);
+    }
+
+    if host_eq(page.host, "douyu.com")
+        || host_eq(page.host, "www.douyu.com")
+        || host_eq(page.host, "m.douyu.com")
+    {
+        if let Some(room_id) = single_segment_after(page.path, "/") {
+            if is_all_digits(room_id) {
+                return Some(WatchSite::Douyu);
+            }
+        }
+        if let Some(topic) = single_segment_after(page.path, "/topic/") {
+            let has_rid = find_query_param(page.query, "rid").is_some_and(is_all_digits);
+            return (is_slug(topic) && has_rid).then_some(WatchSite::Douyu);
+        }
+        return None;
+    }
+
+    if host_eq(page.host, "huya.com")
+        || host_eq(page.host, "www.huya.com")
+        || host_eq(page.host, "m.huya.com")
+    {
+        let room = single_segment_after(page.path, "/")?;
+        let valid = (2..=32).contains(&room.len()) && is_slug(room);
+        let excluded = HUYA_EXCLUDED_SEGMENTS
+            .iter()
+            .any(|seg| room.eq_ignore_ascii_case(seg));
+        return (valid && !excluded).then_some(WatchSite::Huya);
+    }
+
+    if host_eq(page.host, "live.douyin.com") {
+        let room_id = single_segment_after(page.path, "/")?;
+        return is_all_digits(room_id).then_some(WatchSite::Douyin);
+    }
+
+    if host_eq(page.host, "douyin.com") || host_eq(page.host, "www.douyin.com") {
+        if let Some(id) =
+            single_segment_after(page.path, "/video/").or_else(|| single_segment_after(page.path, "/note/"))
+        {
+            if is_all_digits(id) {
+                return Some(WatchSite::Douyin);
+            }
+        }
+        return find_query_param(page.query, "modal_id")
+            .is_some_and(is_all_digits)
+            .then_some(WatchSite::Douyin);
+    }
+
+    if host_eq(page.host, "kick.com") || host_eq(page.host, "www.kick.com") {
+        if let Some(id) = single_segment_after(page.path, "/video/") {
+            return is_slug(id).then_some(WatchSite::Kick);
+        }
+        if let Some((chan, id)) = kick_channel_vod_segments(page.path) {
+            let valid_chan = (2..=32).contains(&chan.len())
+                && is_slug(chan)
+                && !KICK_EXCLUDED_SEGMENTS
+                    .iter()
+                    .any(|seg| chan.eq_ignore_ascii_case(seg));
+            return (valid_chan && is_slug(id)).then_some(WatchSite::Kick);
+        }
+        if let Some(chan) = single_segment_after(page.path, "/") {
+            let valid = (2..=32).contains(&chan.len())
+                && is_slug(chan)
+                && !KICK_EXCLUDED_SEGMENTS
+                    .iter()
+                    .any(|seg| chan.eq_ignore_ascii_case(seg));
+            return valid.then_some(WatchSite::Kick);
+        }
+        return None;
+    }
+
+    if is_jellyfin_watch_page(page) {
+        return Some(WatchSite::Jellyfin);
+    }
+
+    if is_plex_watch_page(page) {
+        return Some(WatchSite::Plex);
+    }
+
     None
+}
+
+fn is_all_digits(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn is_slug(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
+fn kick_channel_vod_segments(path: &str) -> Option<(&str, &str)> {
+    let rest = path.strip_prefix('/')?;
+    let trimmed = rest.strip_suffix('/').unwrap_or(rest);
+    let mut parts = trimmed.split('/');
+    let chan = parts.next()?;
+    let videos = parts.next()?;
+    let id = parts.next()?;
+    if parts.next().is_some() || !videos.eq_ignore_ascii_case("videos") {
+        return None;
+    }
+    Some((chan, id))
+}
+
+fn has_jellyfin_host_label(host: &str) -> bool {
+    let mut parts = host.split('.').peekable();
+    while let Some(part) = parts.next() {
+        if parts.peek().is_some() && part.eq_ignore_ascii_case("jellyfin") {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_web_index_path(path: &str, prefixes: &[&str]) -> bool {
+    for prefix in prefixes {
+        if let Some(rest) = strip_prefix_ci(path, prefix) {
+            if rest.is_empty() || rest.eq_ignore_ascii_case("index.html") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn hash_route_after(fragment: &str) -> Option<&str> {
+    let without_hash = fragment.strip_prefix('#')?;
+    let without_bang = without_hash.strip_prefix('!').unwrap_or(without_hash);
+    without_bang.strip_prefix('/')
+}
+
+fn hash_matches_routes(fragment: &str, routes: &[&str]) -> bool {
+    let Some(route_tail) = hash_route_after(fragment) else {
+        return false;
+    };
+    routes.iter().any(|route| {
+        if let Some(rest) = strip_prefix_ci(route_tail, route) {
+            rest.is_empty() || rest.starts_with('/') || rest.starts_with('?')
+        } else {
+            false
+        }
+    })
+}
+
+fn is_jellyfin_instance(page: &ParsedUrl<'_>) -> bool {
+    if has_jellyfin_host_label(page.host) || matches!(page.port, Some("8096" | "8920")) {
+        return true;
+    }
+    is_web_index_path(page.path, &["/web/", "/jellyfin/web/"])
+        && hash_matches_routes(page.fragment, &["video", "details", "home", "movies", "tv"])
+}
+
+fn is_jellyfin_watch_page(page: &ParsedUrl<'_>) -> bool {
+    is_jellyfin_instance(page)
+        && (hash_matches_routes(page.fragment, &["video"])
+            || starts_with_ci(page.path, "/web/video")
+            || starts_with_ci(page.path, "/jellyfin/web/video"))
+}
+
+fn hash_has_plex_server(fragment: &str) -> bool {
+    let Some(route_tail) = hash_route_after(fragment) else {
+        return false;
+    };
+    let Some(rest) = strip_prefix_ci(route_tail, "server/") else {
+        return false;
+    };
+    let server_id = first_segment(rest);
+    is_slug(server_id)
+}
+
+fn hash_is_plex_server_play(fragment: &str) -> bool {
+    let Some(route_tail) = hash_route_after(fragment) else {
+        return false;
+    };
+    let Some(rest) = strip_prefix_ci(route_tail, "server/") else {
+        return false;
+    };
+    let Some((server_id, after_server)) = rest.split_once('/') else {
+        return false;
+    };
+    if server_id.is_empty() {
+        return false;
+    }
+    match strip_prefix_ci(after_server, "play") {
+        Some(tail) => tail.is_empty() || tail.starts_with('/') || tail.starts_with('?'),
+        None => false,
+    }
+}
+
+fn is_plex_instance(page: &ParsedUrl<'_>) -> bool {
+    let host_match = host_eq(page.host, "app.plex.tv")
+        || (page.host.len() > ".plex.direct".len()
+            && page.host[page.host.len() - ".plex.direct".len()..]
+                .eq_ignore_ascii_case(".plex.direct"));
+    if host_match || matches!(page.port, Some("32400")) {
+        return true;
+    }
+    is_web_index_path(page.path, &["/web/", "/desktop/"]) && hash_has_plex_server(page.fragment)
+}
+
+fn is_plex_watch_page(page: &ParsedUrl<'_>) -> bool {
+    is_plex_instance(page)
+        && (hash_matches_routes(page.fragment, &["video", "player"])
+            || hash_is_plex_server_play(page.fragment))
 }
 
 fn is_bilibili_live_path(path: &str) -> bool {
@@ -347,6 +602,14 @@ fn is_blocked_watch_image(site: WatchSite<'_>, res: &ParsedUrl<'_>) -> bool {
                 && (starts_with_ci(res.path, "/previews-ttv/")
                     || starts_with_ci(res.path, "/jtv_user_pictures/"))
         }
+        // Keep new site adapters conservative: hidden recommendation images are released by
+        // DOM selectors while global trackers remain blocked above.
+        WatchSite::Douyu
+        | WatchSite::Huya
+        | WatchSite::Douyin
+        | WatchSite::Kick
+        | WatchSite::Jellyfin
+        | WatchSite::Plex => false,
     }
 }
 
@@ -471,7 +734,9 @@ mod tests {
         struct WatchVectors {
             watch_pages: Vec<String>,
             short_link_watch_pages: Vec<String>,
+            self_hosted_watch_pages: Vec<String>,
             non_watch_pages: Vec<String>,
+            self_hosted_non_watch_pages: Vec<String>,
         }
 
         let vectors: WatchVectors = serde_json::from_str(include_str!(
@@ -484,13 +749,18 @@ mod tests {
             .watch_pages
             .iter()
             .chain(vectors.short_link_watch_pages.iter())
+            .chain(vectors.self_hosted_watch_pages.iter())
         {
             assert!(
                 blocks(page, tracker, ResourceKind::Ping),
                 "expected watch page: {page}"
             );
         }
-        for page in &vectors.non_watch_pages {
+        for page in vectors
+            .non_watch_pages
+            .iter()
+            .chain(vectors.self_hosted_non_watch_pages.iter())
+        {
             assert!(
                 !blocks(page, tracker, ResourceKind::Ping),
                 "expected non-watch page: {page}"
