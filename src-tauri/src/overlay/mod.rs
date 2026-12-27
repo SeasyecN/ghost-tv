@@ -3,10 +3,11 @@ pub mod webview_memory;
 pub mod windows;
 
 use ghost_core::dodge::DodgeAnimator;
+use ghost_core::topmost::TopmostGuard;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::Window;
 
 #[cfg(windows)]
@@ -60,6 +61,8 @@ pub struct OverlayEngine {
     /// Lock ordering is always `alpha_io` -> `shared`.
     alpha_io: Arc<Mutex<()>>,
     running: Arc<AtomicBool>,
+    /// Signals the polling loop to reset topmost Z-order backoff after explicit show/style updates.
+    topmost_reset: Arc<AtomicBool>,
     /// Previously active external foreground HWND (0 means none).
     prev_foreground: AtomicIsize,
     /// Monotonic counter guarding out-of-order focus transitions after releasing locks.
@@ -86,12 +89,17 @@ impl OverlayEngine {
         }));
         let alpha_io = Arc::new(Mutex::new(()));
         let running = Arc::new(AtomicBool::new(true));
+        let topmost_reset = Arc::new(AtomicBool::new(false));
 
         let thread_shared = Arc::clone(&shared);
         let thread_alpha_io = Arc::clone(&alpha_io);
         let thread_running = Arc::clone(&running);
+        let thread_topmost_reset = Arc::clone(&topmost_reset);
 
         thread::spawn(move || {
+            let started_at = Instant::now();
+            let mut topmost_guard = TopmostGuard::new();
+
             while thread_running.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(33));
 
@@ -102,8 +110,20 @@ impl OverlayEngine {
                     (guard.control, guard.alpha_gen)
                 };
                 if !snap.visible {
+                    topmost_guard.reset();
                     continue;
                 }
+
+                if thread_topmost_reset.swap(false, Ordering::Relaxed) {
+                    topmost_guard.reset();
+                }
+
+                let now_ms = started_at.elapsed().as_millis() as u64;
+                let should_check_topmost = topmost_guard.should_probe(
+                    now_ms,
+                    current_foreground_isize(),
+                    native_handle_isize(handle),
+                );
 
                 let cursor_over = if snap.click_through && snap.cursor_dodge {
                     is_cursor_over(handle, snap.dodge_padding_px)
@@ -114,26 +134,36 @@ impl OverlayEngine {
                 let Ok(_io_guard) = thread_alpha_io.lock() else {
                     continue;
                 };
-                let next_byte = {
+                let (still_visible, next_byte) = {
                     let Ok(mut guard) = thread_shared.lock() else {
                         continue;
                     };
                     // Discard stale cursor sample if control state changed concurrently.
-                    if guard.alpha_gen != sampled_gen || !guard.control.visible {
+                    if !guard.control.visible {
                         continue;
                     }
-                    let target_alpha = if guard.control.click_through && guard.control.cursor_dodge
-                    {
-                        if cursor_over {
-                            guard.control.dodge_opacity
-                        } else {
-                            guard.control.opacity
-                        }
+                    let byte = if guard.alpha_gen == sampled_gen {
+                        let target_alpha =
+                            if guard.control.click_through && guard.control.cursor_dodge {
+                                if cursor_over {
+                                    guard.control.dodge_opacity
+                                } else {
+                                    guard.control.opacity
+                                }
+                            } else {
+                                guard.control.opacity
+                            };
+                        guard.animator.step(target_alpha, 0.28)
                     } else {
-                        guard.control.opacity
+                        None
                     };
-                    guard.animator.step(target_alpha, 0.28)
+                    (true, byte)
                 };
+
+                if still_visible && should_check_topmost {
+                    let (occluded, reasserted) = ensure_topmost_if_occluded(handle);
+                    topmost_guard.record_probe_result(now_ms, occluded, reasserted);
+                }
 
                 if let Some(alpha_byte) = next_byte {
                     if !apply_alpha(handle, alpha_byte) {
@@ -150,6 +180,7 @@ impl OverlayEngine {
             shared,
             alpha_io,
             running,
+            topmost_reset,
             prev_foreground: AtomicIsize::new(0),
             focus_seq: AtomicU64::new(0),
         }
@@ -199,6 +230,10 @@ impl OverlayEngine {
         if click_changed {
             let _ = window.set_ignore_cursor_events(next.click_through);
             let _ = window.set_focusable(!next.click_through);
+        }
+
+        if click_changed || became_visible {
+            self.topmost_reset.store(true, Ordering::Relaxed);
         }
 
         let applied = if click_changed || became_visible {
@@ -307,6 +342,38 @@ fn is_cursor_over(handle: Option<NativeWindowHandle>, padding_px: i32) -> bool {
 #[cfg(not(windows))]
 fn is_cursor_over(_handle: Option<NativeWindowHandle>, _padding_px: i32) -> bool {
     false
+}
+
+#[cfg(windows)]
+fn native_handle_isize(handle: Option<NativeWindowHandle>) -> isize {
+    handle.map(NativeWindowHandle::as_isize).unwrap_or(0)
+}
+
+#[cfg(not(windows))]
+fn native_handle_isize(_handle: Option<NativeWindowHandle>) -> isize {
+    0
+}
+
+#[cfg(windows)]
+fn current_foreground_isize() -> isize {
+    windows::current_foreground_isize()
+}
+
+#[cfg(not(windows))]
+fn current_foreground_isize() -> isize {
+    0
+}
+
+#[cfg(windows)]
+fn ensure_topmost_if_occluded(handle: Option<NativeWindowHandle>) -> (bool, bool) {
+    handle
+        .map(windows::ensure_topmost_if_occluded)
+        .unwrap_or((false, false))
+}
+
+#[cfg(not(windows))]
+fn ensure_topmost_if_occluded(_handle: Option<NativeWindowHandle>) -> (bool, bool) {
+    (false, false)
 }
 
 #[cfg(windows)]

@@ -7,14 +7,17 @@
 //! `GetForegroundWindow` + `SetForegroundWindow` for seamless focus restoration.
 
 use ghost_core::dodge::{point_in_padded_rect, should_dodge_cursor};
+use ghost_core::topmost::{is_transient_overlay_class, rects_intersect, RectBounds};
 use std::ffi::c_void;
 use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT};
+use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClipCursor, GetCursorInfo, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW,
-    GetWindowRect, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow,
-    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, CURSORINFO, CURSOR_SHOWING,
-    GWL_EXSTYLE, HWND_TOPMOST, LWA_ALPHA, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+    GetClassNameW, GetClipCursor, GetCursorInfo, GetCursorPos, GetForegroundWindow, GetWindow,
+    GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
+    IsWindowVisible, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowLongPtrW,
+    SetWindowPos, CURSORINFO, CURSOR_SHOWING, GWL_EXSTYLE, GW_HWNDPREV, HWND_TOPMOST, LWA_ALPHA,
+    SET_WINDOW_POS_FLAGS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,16 +88,14 @@ pub fn set_ghost_styles(handle: NativeWindowHandle, click_through: bool, alpha: 
         };
         if next != current {
             let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
-            let _ = SetWindowPos(
-                hwnd,
-                Some(HWND_TOPMOST),
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-            );
         }
+        // Always re-assert HWND_TOPMOST even when style flags didn't change (e.g. after boss-key
+        // hide/show cycles or when a borderless game promoted itself while GhostTV was visible).
+        let mut swp_flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        if next != current {
+            swp_flags |= SWP_FRAMECHANGED;
+        }
+        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, swp_flags);
         SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha.max(1), LWA_ALPHA).is_ok()
     }
 }
@@ -163,6 +164,110 @@ pub fn is_cursor_over_window(handle: NativeWindowHandle, padding_px: i32) -> boo
             padding_px,
         );
         should_dodge_cursor(cursor_visible, clip_size, cursor_in_window)
+    }
+}
+
+/// Returns the raw foreground HWND value (`0` if unavailable) for lightweight change detection.
+pub fn current_foreground_isize() -> isize {
+    unsafe { GetForegroundWindow().0 as isize }
+}
+
+/// Checks whether GhostTV has lost `WS_EX_TOPMOST` or is occluded by an overlapping visible
+/// non-transient window from another process (such as a newly spawned borderless game window),
+/// and re-asserts `HWND_TOPMOST` with `SWP_NOACTIVATE` only when needed.
+///
+/// Returns `(was_occluded, reassert_succeeded)`.
+pub fn ensure_topmost_if_occluded(handle: NativeWindowHandle) -> (bool, bool) {
+    const MAX_ZORDER_WALK: usize = 64;
+    if !handle.is_valid() {
+        return (false, false);
+    }
+    let hwnd = handle.as_hwnd();
+    unsafe {
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return (false, false);
+        }
+
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let mut occluded = (ex_style & (WS_EX_TOPMOST.0 as isize)) == 0;
+
+        if !occluded {
+            let mut self_rect = RECT::default();
+            if GetWindowRect(hwnd, &mut self_rect).is_ok() {
+                let self_bounds = RectBounds {
+                    left: self_rect.left,
+                    top: self_rect.top,
+                    right: self_rect.right,
+                    bottom: self_rect.bottom,
+                };
+                if self_bounds.is_non_empty() {
+                    let self_pid = GetCurrentProcessId();
+                    let mut cursor = hwnd;
+                    let mut class_buf = [0u16; 128];
+
+                    for _ in 0..MAX_ZORDER_WALK {
+                        let Ok(prev) = GetWindow(cursor, GW_HWNDPREV) else {
+                            break;
+                        };
+                        if prev.0.is_null() {
+                            break;
+                        }
+                        cursor = prev;
+
+                        if !IsWindowVisible(prev).as_bool() || IsIconic(prev).as_bool() {
+                            continue;
+                        }
+
+                        let mut prev_pid = 0u32;
+                        let _ = GetWindowThreadProcessId(prev, Some(&mut prev_pid));
+                        if prev_pid == self_pid {
+                            continue;
+                        }
+
+                        let mut prev_rect = RECT::default();
+                        if GetWindowRect(prev, &mut prev_rect).is_err() {
+                            continue;
+                        }
+                        let prev_bounds = RectBounds {
+                            left: prev_rect.left,
+                            top: prev_rect.top,
+                            right: prev_rect.right,
+                            bottom: prev_rect.bottom,
+                        };
+                        if !rects_intersect(self_bounds, prev_bounds) {
+                            continue;
+                        }
+
+                        let len = GetClassNameW(prev, &mut class_buf) as usize;
+                        if len > 0 {
+                            let class_name = String::from_utf16_lossy(&class_buf[..len]);
+                            if is_transient_overlay_class(&class_name) {
+                                continue;
+                            }
+                        }
+
+                        occluded = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if !occluded {
+            return (false, false);
+        }
+
+        let reasserted = SetWindowPos(
+            hwnd,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SET_WINDOW_POS_FLAGS(SWP_NOMOVE.0 | SWP_NOSIZE.0 | SWP_NOACTIVATE.0),
+        )
+        .is_ok();
+        (true, reasserted)
     }
 }
 
