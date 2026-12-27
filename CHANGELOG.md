@@ -2,6 +2,14 @@
 
 All notable changes to **GhostTV** are documented in this file.
 
+## v0.5.1 (2026-12-27)
+
+### 亮点摘要 / Highlights
+- **零注入 Win32 置顶 Z-order 守护（修复 [#3](https://github.com/SeasyecN/ghost-tv/issues/3)）**：新增纯逻辑状态机 `ghost-core::topmost::TopmostGuard` 与 Win32 `ensure_topmost_if_occluded`，在检测到前景切入外部无边框游戏（如 LOL 对局新窗口 `League of Legends.exe`）时立即探测并在 `450ms` 后二次复核，平时按 `750ms` 轻量巡检，仅在丢失 `WS_EX_TOPMOST` 或被非自身/非瞬态菜单窗口覆盖时以 `SWP_NOACTIVATE` 重申置顶（连续 3 次抗拒自动退避至 `2.5s`，零注入、不抢焦点、不遮挡托盘/右键菜单）；同时修复老板键/托盘重新呼出窗口时跳过置顶的问题。
+- **虎牙纯净模式实机修复 & 扩展白名单扩至虎牙 / 斗鱼（响应 [#2](https://github.com/SeasyecN/ghost-tv/issues/2)）**：实机核查虎牙直播间与赛事房 DOM 后，移除会误伤 `body.sidebar-min` 的隐藏规则，改为仅提升 `#videoContainer` 铺满视口、隐藏赛事横幅与礼物栏并保留悬停呼出原生画质/音量/弹幕栏；同步将安全 Cookie 白名单（`ghost-core::session` 与伴侣扩展 `manifest.json`/`handoff.js`）扩展至 `.huya.com` 与 `.douyu.com`，并在扩展弹窗明确标注当前站点是否支持登录态同步及浏览模式登录指引。
+- **应用内 30 秒新手教程、直观鼠标遥控与单手热键预设（响应 [#2](https://github.com/SeasyecN/ghost-tv/issues/2)）**：首页头部与顶栏 `?` 按钮及抽屉「控制中心 | 新手教程」页签提供双语 4 步快速上手指南（含无边框窗口、管理员权限一致性、高清登录与解锁说明）；顶栏新增播放/暂停与静音按钮（窄窗自动隐藏确保 `320px` 零溢出），控制中心顶部新增「鼠标快捷遥控」面板（含 `cycle_corner` IPC 与一键切浏览模式登录）与透明度 `-10% / +10%` 步进按钮；热键面板新增一键切换 **默认防冲突 / 单手小键盘 / 单手 F 键** 预设；双语 README 顶部同步补充 30 秒上手指南。
+- **Topmost Z-Order Guard, Huya/Douyu Session Sync, Quick Guide & One-Handed Presets**: Added a zero-injection Win32 topmost Z-order guard (`ghost-core::topmost` + `ensure_topmost_if_occluded`) with foreground-change follow-up, transient-menu filtering, backoff, and show-restore topmost reassertion to keep GhostTV above borderless games like League of Legends; fixed Huya pure-mode CSS (`body.sidebar-min` removal, `#videoContainer` framing, preserved `#player-ctrl-wrap`); expanded mutually authenticated cookie sync to `.huya.com` and `.douyu.com` with explicit popup status hints; added an in-app 30-second Quick Guide, top-bar/drawer mouse remote controls (`cycle_corner` IPC, opacity steppers), and one-click Numpad/F-Key hotkey presets.
+
 ## v0.5.0 (2026-12-25)
 
 ### 亮点摘要 / Highlights
