@@ -20,6 +20,15 @@ Get the latest Windows build directly from **[GitHub Releases (Latest)](https://
 
 > **Tip**: Verify downloads with `SHA256SUMS.txt` attached to each release.
 
+## 30-Second Quick Start
+
+1. **Set your game to Borderless Windowed**: GhostTV is strictly zero-injection (anti-cheat safe) with a built-in topmost Z-order guard. Exclusive fullscreen covers topmost windows, so use Borderless Windowed in-game (if your game/launcher runs as Administrator, match GhostTV's privilege level).
+2. **Play & unlock HD quality (sign-in)**:
+   - **Recommended**: Click **"Install Edge / Chrome Extension"** on the home screen or in Settings to send any video/stream with one click and securely sync login cookies for **Bilibili, YouTube, Twitch, Huya, and Douyu**.
+   - **Without extension**: If a live stream defaults to SD quality, toggle off **Pure TV Mode** (TV icon in the top bar) once to sign in directly — your WebView2 session persists automatically.
+3. **Mouse Controls & One-Handed Hotkey Presets**: Drag the top-left `GhostTV` badge to move; use top-bar playback/mute/guide (`?`) buttons or open **Control Center** for full mouse remote controls and one-click **Numpad** / **F-Keys** hotkey presets.
+4. **Ghost Click-Through & Easy Unlock**: Click **Ghost** in the top bar to collapse chrome and pass clicks straight to your game; press your unlock shortcut (default `Ctrl + Alt + Shift + G`) or **right-click the system tray icon** anytime to unlock.
+
 ## Why GhostTV?
 
 Standard browser Picture-in-Picture windows capture mouse clicks, block your minimap, strip Bilibili danmaku, and force you to Alt-Tab to skip or pause.
@@ -42,7 +51,7 @@ Send whatever you are watching straight to GhostTV (syncing current playback tim
 1. **Built-in Edge / Chrome Companion Extension** (no zip download needed — embedded right inside GhostTV installer & portable `.exe`):
    - Click **"一键安装 Edge 插件"** or **"安装 Chrome 插件"** on the home screen or inside **Settings** to auto-extract the extension to `%LOCALAPPDATA%\GhostTV\browser-extension\`, copy the folder path to your clipboard, and open `edge://extensions` / `chrome://extensions` (enable **Developer mode** → **Load unpacked** → `Ctrl+V` + Enter).
    - Injects a subtle `👻 摸鱼` floating pill on **Bilibili / YouTube / Twitch / Douyu / Huya / Douyin Web / Kick / `app.plex.tv`** watch pages (Shadow DOM isolated, SPA-aware; no `<all_urls>` — self-hosted Jellyfin/Plex use the popup or right-click menu via `activeTab`), plus a dark-glass toolbar popup and right-click menu (**"用 GhostTV 悬浮播放"**).
-   - **Popup-Free Local Loopback Direct Connect & Mutually Authenticated Session Sync**: When GhostTV is running, the extension verifies the local listener via a random-nonce `HMAC-SHA256` challenge (`GET /health?nonce=...`) using a locally persisted 256-bit pairing token (auto-bundled into `%LOCALAPPDATA%\GhostTV\browser-extension\pairing.json` by the one-click installer, or copy-pasted in Settings for manual zip loads) **before** sending any whitelisted site cookies (`.bilibili.com`, `.youtube.com`, or `.twitch.tv` — never `.google.com`, never reading browser SQLite DBs) to `http://127.0.0.1:17892/handoff` (`X-GhostTV-Token` + extension-`Origin` gated) and WebView2's native `ICoreWebView2CookieManager`. If GhostTV is not running yet, it falls back to `ghosttv://` cold start and waits for authenticated confirmation before pausing the original video and syncing cookies.
+   - **Popup-Free Local Loopback Direct Connect & Mutually Authenticated Session Sync**: When GhostTV is running, the extension verifies the local listener via a random-nonce `HMAC-SHA256` challenge (`GET /health?nonce=...`) using a locally persisted 256-bit pairing token (auto-bundled into `%LOCALAPPDATA%\GhostTV\browser-extension\pairing.json` by the one-click installer, or copy-pasted in Settings for manual zip loads) **before** sending any whitelisted site cookies (`.bilibili.com`, `.youtube.com`, `.twitch.tv`, `.huya.com`, or `.douyu.com` — never `.google.com`, never reading browser SQLite DBs) to `http://127.0.0.1:17892/handoff` (`X-GhostTV-Token` + extension-`Origin` gated) and WebView2's native `ICoreWebView2CookieManager`. If GhostTV is not running yet, it falls back to `ghosttv://` cold start and waits for authenticated confirmation before pausing the original video and syncing cookies.
 2. **Zero-Install Bookmarklet**: Open GhostTV's **Settings** drawer to copy or drag the one-line `javascript:` bookmarklet to your bookmarks bar — works on any browser with no extension required.
 3. **Clipboard Hotkey (`Ctrl + Alt + Shift + V`)**: Copy any Bilibili, YouTube, Twitch, or video URL and press `Ctrl + Alt + Shift + V` anywhere (even in-game) to play it immediately in GhostTV.
 
