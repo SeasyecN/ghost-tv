@@ -3,11 +3,14 @@ import {
   ArrowLeft,
   EyeOff,
   Ghost,
+  HelpCircle,
   Home,
+  Play,
   RotateCw,
   SlidersHorizontal,
   Star,
   Tv,
+  Volume2,
   X,
 } from "lucide-react";
 import { matchAdapter, resolveNavigationInput } from "../../adapters/registry";
@@ -18,7 +21,6 @@ import {
   navigateStage,
   quitApp,
   setClickThrough,
-  setDrawerOpen,
   startWindowDrag,
   toggleFavorite,
   triggerStageAction,
@@ -26,13 +28,23 @@ import {
 } from "../../shared/tauri";
 import type { AppStateSnapshot } from "../../shared/types";
 
+export type DrawerTab = "settings" | "guide";
+
 interface TopBarProps {
   state: AppStateSnapshot;
+  drawerTab: DrawerTab;
+  onOpenDrawerTab: (tab: DrawerTab) => void;
   onStateChange: (snapshot: AppStateSnapshot) => void;
   onNotice: (message: string | null) => void;
 }
 
-export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
+export function TopBar({
+  state,
+  drawerTab,
+  onOpenDrawerTab,
+  onStateChange,
+  onNotice,
+}: TopBarProps) {
   const [urlInput, setUrlInput] = useState("");
   const [editingUrl, setEditingUrl] = useState(false);
   const t = getMessages(state.locale);
@@ -136,32 +148,50 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
       </form>
 
       {!state.isLocalStage && (
-        <button
-          type="button"
-          className={`icon-btn ${currentFavorited ? "fav-active" : ""}`}
-          title={currentFavorited ? t.unfavoritePage : t.favoritePage}
-          onClick={() =>
-            void toggleFavorite(state.currentUrl)
-              .then(onStateChange)
-              .catch((err) =>
-                onNotice(
-                  typeof err === "string"
-                    ? err
-                    : err instanceof Error
-                      ? err.message
-                      : t.favoriteUpdateFailed,
-                ),
-              )
-          }
-        >
-          <Star size={13} fill={currentFavorited ? "currentColor" : "none"} />
-        </button>
+        <>
+          <button
+            type="button"
+            className="icon-btn topbar-media-btn"
+            title={`${t.playPauseTitle} (${state.hotkeys.playPause || t.disabledLabel})`}
+            onClick={() => void triggerStageAction("playPause")}
+          >
+            <Play size={13} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn topbar-media-btn"
+            title={`${t.toggleMuteTitle} (${state.hotkeys.toggleMute || t.disabledLabel})`}
+            onClick={() => void triggerStageAction("toggleMute")}
+          >
+            <Volume2 size={13} />
+          </button>
+          <button
+            type="button"
+            className={`icon-btn ${currentFavorited ? "fav-active" : ""}`}
+            title={currentFavorited ? t.unfavoritePage : t.favoritePage}
+            onClick={() =>
+              void toggleFavorite(state.currentUrl)
+                .then(onStateChange)
+                .catch((err) =>
+                  onNotice(
+                    typeof err === "string"
+                      ? err
+                      : err instanceof Error
+                        ? err.message
+                        : t.favoriteUpdateFailed,
+                  ),
+                )
+            }
+          >
+            <Star size={13} fill={currentFavorited ? "currentColor" : "none"} />
+          </button>
+        </>
       )}
 
       <button
         type="button"
         className={`icon-btn ${state.pureMode ? "active" : ""}`}
-        title={`${t.pureMode} (${state.hotkeys.togglePureMode})`}
+        title={`${t.pureModeHintTitle} (${state.hotkeys.togglePureMode || t.disabledLabel})`}
         onClick={() =>
           void updateSettings({ pureMode: !state.pureMode }).then(onStateChange)
         }
@@ -174,9 +204,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
         className="opacity-chip"
         title={t.opacityChipTitle}
         onWheel={handleOpacityWheel}
-        onClick={() =>
-          void setDrawerOpen(!state.drawerOpen).then(onStateChange)
-        }
+        onClick={() => onOpenDrawerTab("settings")}
       >
         {Math.round(state.opacity * 100)}%
       </button>
@@ -184,7 +212,7 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
       <button
         type="button"
         className="ghost-btn"
-        title={`${t.lockClickThroughTitle} (${state.hotkeys.toggleClickThrough})`}
+        title={`${t.lockClickThroughTitle} (${state.hotkeys.toggleClickThrough || t.disabledLabel})`}
         onClick={() => void setClickThrough(true).then(onStateChange)}
       >
         <Ghost size={13} />
@@ -193,11 +221,18 @@ export function TopBar({ state, onStateChange, onNotice }: TopBarProps) {
 
       <button
         type="button"
-        className={`icon-btn ${state.drawerOpen ? "active" : ""}`}
+        className={`icon-btn topbar-help-btn ${state.drawerOpen && drawerTab === "guide" ? "active" : ""}`}
+        title={t.quickGuideBtnTitle}
+        onClick={() => onOpenDrawerTab("guide")}
+      >
+        <HelpCircle size={14} />
+      </button>
+
+      <button
+        type="button"
+        className={`icon-btn ${state.drawerOpen && drawerTab === "settings" ? "active" : ""}`}
         title={t.settingsAndHotkeys}
-        onClick={() =>
-          void setDrawerOpen(!state.drawerOpen).then(onStateChange)
-        }
+        onClick={() => onOpenDrawerTab("settings")}
       >
         <SlidersHorizontal size={14} />
       </button>

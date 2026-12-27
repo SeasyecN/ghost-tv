@@ -262,6 +262,7 @@ pub fn run() {
             commands::regenerate_pairing_token,
             commands::stage_media_action,
             commands::hide_window,
+            commands::cycle_corner,
             commands::get_monitors,
             commands::move_to_monitor,
             commands::reset_position,

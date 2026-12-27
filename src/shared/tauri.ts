@@ -229,6 +229,13 @@ export async function hideWindow(): Promise<void> {
   await invoke("hide_window");
 }
 
+export async function cycleCorner(): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await invoke("cycle_corner");
+}
+
 export async function fetchMonitors(): Promise<MonitorInfo[]> {
   if (!isTauriRuntime()) {
     return [

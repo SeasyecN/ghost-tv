@@ -107,7 +107,39 @@ export function OverlaySettingsPanel({
       <div className="slider-row">
         <div className="slider-top">
           <span>{t.windowOpacity}</span>
-          <span className="slider-val">{Math.round(state.opacity * 100)}%</span>
+          <div className="opacity-stepper">
+            <button
+              type="button"
+              className="stepper-btn"
+              onClick={() =>
+                void updateSettings({
+                  opacity: Math.max(
+                    0.2,
+                    Math.round((state.opacity - 0.1) * 100) / 100,
+                  ),
+                }).then(onStateChange)
+              }
+            >
+              {t.opacityDownBtn}
+            </button>
+            <span className="slider-val">
+              {Math.round(state.opacity * 100)}%
+            </span>
+            <button
+              type="button"
+              className="stepper-btn"
+              onClick={() =>
+                void updateSettings({
+                  opacity: Math.min(
+                    1,
+                    Math.round((state.opacity + 0.1) * 100) / 100,
+                  ),
+                }).then(onStateChange)
+              }
+            >
+              {t.opacityUpBtn}
+            </button>
+          </div>
         </div>
         <input
           type="range"

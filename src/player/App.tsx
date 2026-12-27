@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   ArrowLeft,
+  BookOpen,
   ClipboardPaste,
   Film,
   Ghost,
@@ -59,6 +60,7 @@ export function PlayerApp() {
   const [localMedia, setLocalMedia] = useState<LocalMedia | null>(null);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [resumeHint, setResumeHint] = useState<string | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -295,6 +297,14 @@ export function PlayerApp() {
         <div className="hero-actions">
           <button
             type="button"
+            className={`guide-home-btn ${showGuide ? "active" : ""}`}
+            onClick={() => setShowGuide((prev) => !prev)}
+          >
+            <BookOpen size={12} />
+            {showGuide ? t.guideCloseHomeBtn : t.guideToggleHomeBtn}
+          </button>
+          <button
+            type="button"
             className="clipboard-btn"
             title={`${t.playClipboardTitlePrefix} (${state.hotkeys.playClipboard})`}
             onClick={() => void handlePlayClipboard()}
@@ -314,6 +324,33 @@ export function PlayerApp() {
           )}
         </div>
       </div>
+
+      {showGuide && (
+        <section className="home-guide-box" aria-label={t.guideHeading}>
+          <div className="home-guide-grid">
+            <div className="home-guide-item">
+              <div className="home-guide-title">{t.guideStep1Title}</div>
+              <p className="home-guide-desc">{t.guideStep1Desc}</p>
+            </div>
+            <div className="home-guide-item">
+              <div className="home-guide-title">{t.guideStep2Title}</div>
+              <p className="home-guide-desc">{t.guideStep2Desc}</p>
+            </div>
+            <div className="home-guide-item">
+              <div className="home-guide-title">{t.guideStep3Title}</div>
+              <p className="home-guide-desc">{t.guideStep3Desc}</p>
+            </div>
+            <div className="home-guide-item">
+              <div className="home-guide-title">{t.guideStep4Title}</div>
+              <p className="home-guide-desc">
+                {t.guideStep4DescPrefix}
+                <kbd>{state.hotkeys.toggleClickThrough || t.disabledLabel}</kbd>
+                {t.guideStep4DescSuffix}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
 
       <form className="stage-url-form" onSubmit={(e) => void handleSubmit(e)}>
         <input

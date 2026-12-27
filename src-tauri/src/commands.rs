@@ -14,8 +14,8 @@ use crate::state::{
 };
 use crate::tray::update_tray_locale;
 use crate::window_ops::{
-    apply_click_through, hide_main_window, list_monitors, move_window_to_monitor,
-    reset_window_position, sync_dual_webview_layout,
+    apply_click_through, cycle_window_corner, hide_main_window, list_monitors,
+    move_window_to_monitor, reset_window_position, sync_dual_webview_layout,
 };
 use ghost_core::config::HotkeyMap;
 use ghost_core::library::{
@@ -236,6 +236,11 @@ pub fn stage_media_action(app: AppHandle, action: String) -> Result<(), String> 
 #[tauri::command]
 pub fn hide_window(app: AppHandle) {
     hide_main_window(&app);
+}
+
+#[tauri::command]
+pub async fn cycle_corner(app: AppHandle) -> Result<(), String> {
+    run_on_main_sync(&app, cycle_window_corner)
 }
 
 #[tauri::command]

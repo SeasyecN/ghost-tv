@@ -20,16 +20,30 @@ import {
   isNumLockOffNumpadEvent,
 } from "./components/HotkeyRecorderPanel";
 import { OverlaySettingsPanel } from "./components/OverlaySettingsPanel";
-import { TopBar } from "./components/TopBar";
+import { QuickControlsPanel } from "./components/QuickControlsPanel";
+import { QuickGuidePanel } from "./components/QuickGuidePanel";
+import { TopBar, type DrawerTab } from "./components/TopBar";
 import "./chrome.css";
 
 export function ChromeApp() {
   const [state, setState] = useState<AppStateSnapshot>(DEFAULT_APP_STATE);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>("settings");
   const [notice, setNotice] = useState<string | null>(null);
   const [recordingField, setRecordingField] = useState<HotkeyField | null>(
     null,
   );
   const t = getMessages(state.locale);
+
+  function handleOpenDrawerTab(tab: DrawerTab) {
+    if (state.drawerOpen && drawerTab === tab) {
+      void setDrawerOpen(false).then(setState);
+      return;
+    }
+    setDrawerTab(tab);
+    if (!state.drawerOpen) {
+      void setDrawerOpen(true).then(setState);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -89,7 +103,13 @@ export function ChromeApp() {
 
   return (
     <div className="chrome-shell">
-      <TopBar state={state} onStateChange={setState} onNotice={setNotice} />
+      <TopBar
+        state={state}
+        drawerTab={drawerTab}
+        onOpenDrawerTab={handleOpenDrawerTab}
+        onStateChange={setState}
+        onNotice={setNotice}
+      />
 
       {notice && <div className="error-banner">{notice}</div>}
 
@@ -103,43 +123,76 @@ export function ChromeApp() {
                 {t.anticheatBadge}
               </span>
             </h1>
-            <button
-              type="button"
-              className="secondary-btn"
-              onClick={() => void setDrawerOpen(false).then(setState)}
-            >
-              {t.closeDrawer}
-            </button>
+            <div className="drawer-header-actions">
+              <div className="drawer-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={drawerTab === "settings"}
+                  className={`drawer-tab-btn ${drawerTab === "settings" ? "active" : ""}`}
+                  onClick={() => setDrawerTab("settings")}
+                >
+                  {t.drawerTabSettings}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={drawerTab === "guide"}
+                  className={`drawer-tab-btn ${drawerTab === "guide" ? "active" : ""}`}
+                  onClick={() => setDrawerTab("guide")}
+                >
+                  {t.drawerTabGuide}
+                </button>
+              </div>
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => void setDrawerOpen(false).then(setState)}
+              >
+                {t.closeDrawer}
+              </button>
+            </div>
           </div>
 
-          <div className="drawer-grid">
-            <OverlaySettingsPanel
+          {drawerTab === "guide" ? (
+            <QuickGuidePanel
               state={state}
-              onStateChange={setState}
-              onNotice={setNotice}
+              onOpenControls={() => setDrawerTab("settings")}
             />
-            <HotkeyRecorderPanel
-              locale={state.locale}
-              hotkeys={state.hotkeys}
-              hotkeyWarnings={state.hotkeyWarnings}
-              recordingField={recordingField}
-              onRecordingFieldChange={setRecordingField}
-              onStateChange={setState}
-              onNotice={setNotice}
-            />
-          </div>
+          ) : (
+            <>
+              <QuickControlsPanel state={state} onStateChange={setState} />
 
-          <CompanionPanel
-            state={state}
-            onStateChange={setState}
-            onNotice={setNotice}
-          />
+              <div className="drawer-grid">
+                <OverlaySettingsPanel
+                  state={state}
+                  onStateChange={setState}
+                  onNotice={setNotice}
+                />
+                <HotkeyRecorderPanel
+                  locale={state.locale}
+                  hotkeys={state.hotkeys}
+                  hotkeyWarnings={state.hotkeyWarnings}
+                  recordingField={recordingField}
+                  onRecordingFieldChange={setRecordingField}
+                  onStateChange={setState}
+                  onNotice={setNotice}
+                />
+              </div>
 
-          <LibraryPanel
-            state={state}
-            onStateChange={setState}
-            onNotice={setNotice}
-          />
+              <CompanionPanel
+                state={state}
+                onStateChange={setState}
+                onNotice={setNotice}
+              />
+
+              <LibraryPanel
+                state={state}
+                onStateChange={setState}
+                onNotice={setNotice}
+              />
+            </>
+          )}
         </main>
       )}
     </div>

@@ -163,7 +163,17 @@ mod tests {
             "AudioVolumeMute",
             "AudioVolumeUp",
             "AudioVolumeDown",
+            "F6",
+            "F7",
             "F8",
+            "F9",
+            "F10",
+            "Ctrl+Alt+V",
+            "Alt+Left",
+            "Alt+Right",
+            "Alt+Up",
+            "Alt+Down",
+            "Alt+D",
         ];
 
         for key in keys {

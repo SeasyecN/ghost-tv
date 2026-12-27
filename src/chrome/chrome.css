@@ -13,7 +13,7 @@
   padding: 0 6px;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   background: rgba(12, 17, 29, 0.96);
 }
 
@@ -91,8 +91,8 @@
 }
 
 .icon-btn {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
@@ -191,7 +191,185 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.drawer-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.drawer-tabs {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--border-subtle);
+  gap: 2px;
+}
+
+.drawer-tab-btn {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.drawer-tab-btn:hover {
+  color: var(--text-primary);
+}
+
+.drawer-tab-btn.active {
+  background: rgba(56, 189, 248, 0.2);
+  color: #e0f2fe;
+}
+
+.quick-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(98px, 1fr));
+  gap: 6px;
+}
+
+.quick-action-btn {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 120ms ease, background 120ms ease, filter 120ms ease;
+}
+
+.quick-action-btn:hover {
+  border-color: var(--border-strong);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.quick-action-btn.active {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.18);
+  color: #e0f2fe;
+}
+
+.quick-action-btn.accent {
+  border-color: rgba(168, 85, 247, 0.5);
+  background: linear-gradient(
+    135deg,
+    rgba(56, 189, 248, 0.18),
+    rgba(168, 85, 247, 0.26)
+  );
+  color: #f5f3ff;
+}
+
+.quick-action-btn.accent:hover {
+  filter: brightness(1.14);
+}
+
+.opacity-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stepper-btn {
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.stepper-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.hotkey-preset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.hotkey-preset-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.hotkey-preset-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.guide-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent-cyan);
+}
+
+.guide-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.guide-card {
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(9, 12, 20, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.guide-step-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e0f2fe;
+}
+
+.guide-step-desc {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.guide-kbd {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #e0f2fe;
 }
 
 .drawer-title {
@@ -581,6 +759,12 @@ input[type="range"] {
   color: #fde68a;
 }
 
+@media (max-width: 520px) {
+  .topbar-media-btn {
+    display: none;
+  }
+}
+
 @media (max-width: 480px) {
   .brand-label,
   .ghost-label {
@@ -620,6 +804,12 @@ input[type="range"] {
   .ghost-btn {
     height: 24px;
     padding: 0 6px;
+  }
+}
+
+@media (max-width: 400px) {
+  .topbar-help-btn {
+    display: none;
   }
 }
 

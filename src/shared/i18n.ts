@@ -13,6 +13,10 @@ export interface Messages {
   readonly unfavoritePage: string;
   readonly favoriteUpdateFailed: string;
   readonly pureMode: string;
+  readonly pureModeHintTitle: string;
+  readonly playPauseTitle: string;
+  readonly toggleMuteTitle: string;
+  readonly quickGuideBtnTitle: string;
   readonly opacityChipTitle: string;
   readonly lockClickThroughTitle: string;
   readonly ghostLabel: string;
@@ -21,10 +25,44 @@ export interface Messages {
   readonly hideWindowTitle: string;
   readonly quitAppTitle: string;
   readonly drawerTitle: string;
+  readonly drawerTabSettings: string;
+  readonly drawerTabGuide: string;
   readonly anticheatBadge: string;
   readonly closeDrawer: string;
+  readonly quickControlsHeading: string;
+  readonly quickBtnPlayPause: string;
+  readonly quickBtnSeekBack: string;
+  readonly quickBtnSeekForward: string;
+  readonly quickBtnMute: string;
+  readonly quickBtnDanmaku: string;
+  readonly quickBtnCorner: string;
+  readonly quickBtnBrowseMode: string;
+  readonly quickBtnPureMode: string;
+  readonly quickBtnLock: string;
+  readonly quickBrowseLoginTip: string;
+  readonly opacityDownBtn: string;
+  readonly opacityUpBtn: string;
   readonly numLockOffNotice: string;
   readonly saveHotkeyFailed: string;
+  readonly hotkeyPresetLabel: string;
+  readonly hotkeyPresetDefault: string;
+  readonly hotkeyPresetNumpad: string;
+  readonly hotkeyPresetFunction: string;
+  readonly hotkeyPresetAppliedFailed: string;
+  readonly guideHeading: string;
+  readonly guideSub: string;
+  readonly guideStep1Title: string;
+  readonly guideStep1Desc: string;
+  readonly guideStep2Title: string;
+  readonly guideStep2Desc: string;
+  readonly guideStep3Title: string;
+  readonly guideStep3Desc: string;
+  readonly guideStep4Title: string;
+  readonly guideStep4DescPrefix: string;
+  readonly guideStep4DescSuffix: string;
+  readonly guideGoControlsBtn: string;
+  readonly guideToggleHomeBtn: string;
+  readonly guideCloseHomeBtn: string;
   readonly overlaySection: string;
   readonly languageLabel: string;
   readonly languageSub: string;
@@ -186,18 +224,61 @@ const ZH_CN: Messages = {
   unfavoritePage: "取消收藏当前页面",
   favoriteUpdateFailed: "更新收藏失败。",
   pureMode: "纯净小电视模式",
+  pureModeHintTitle: "纯净小电视模式（关闭可切回浏览模式登录账号/切换画质）",
+  playPauseTitle: "播放 / 暂停",
+  toggleMuteTitle: "静音 / 取消静音",
+  quickGuideBtnTitle: "新手 30 秒操作教程",
   opacityChipTitle: "滚轮调节透明度，点击打开设置",
   lockClickThroughTitle: "锁定鼠标穿透并隐藏顶栏",
   ghostLabel: "穿透",
-  settingsAndHotkeys: "设置与快捷键",
+  settingsAndHotkeys: "设置、快捷按钮与热键",
   hideToTrayTitle: "隐身到托盘",
   hideWindowTitle: "隐藏到系统托盘",
   quitAppTitle: "退出 GhostTV",
   drawerTitle: "GhostTV 控制中心",
+  drawerTabSettings: "控制中心",
+  drawerTabGuide: "新手教程",
   anticheatBadge: "零注入 · 防作弊安全",
   closeDrawer: "返回画面 (Esc)",
+  quickControlsHeading: "鼠标快捷遥控",
+  quickBtnPlayPause: "播放 / 暂停",
+  quickBtnSeekBack: "快退 10 秒",
+  quickBtnSeekForward: "快进 10 秒",
+  quickBtnMute: "静音切换",
+  quickBtnDanmaku: "弹幕开关",
+  quickBtnCorner: "四角瞬移",
+  quickBtnBrowseMode: "切浏览模式",
+  quickBtnPureMode: "切纯净模式",
+  quickBtnLock: "穿透锁定",
+  quickBrowseLoginTip:
+    "直播显示标清或需要登录？点击「切浏览模式」即可显示网页登录按钮，登录一次后自动记住高画质。",
+  opacityDownBtn: "-10%",
+  opacityUpBtn: "+10%",
   numLockOffNotice: "请先开启小键盘 NumLock 后再录制小键盘数字或小数点键。",
   saveHotkeyFailed: "保存快捷键失败，请稍后重试。",
+  hotkeyPresetLabel: "快捷预设：",
+  hotkeyPresetDefault: "默认防冲突",
+  hotkeyPresetNumpad: "单手小键盘",
+  hotkeyPresetFunction: "单手 F 键",
+  hotkeyPresetAppliedFailed: "应用快捷键预设失败，请稍后重试。",
+  guideHeading: "30 秒快速上手",
+  guideSub: "零注入防作弊安全 · 四步玩转悬浮小电视",
+  guideStep1Title: "1. 游戏切为「无边框窗口」",
+  guideStep1Desc:
+    "独占全屏会盖住所有零注入置顶窗口，请在游戏内选「无边框窗口模式」。若游戏或 WeGame 以管理员权限运行，请关闭其管理员启动或同步以管理员运行 GhostTV。",
+  guideStep2Title: "2. 虎牙/B站等看高清与自动登录",
+  guideStep2Desc:
+    "安装内置浏览器插件可一键发送并安全同步 B站 / YouTube / Twitch / 虎牙 / 斗鱼 登录态。若客户端内打开直播仍为标清，点顶栏电视图标切回「浏览模式」登录一次即可持久记住高画质。",
+  guideStep3Title: "3. 直观鼠标按钮与窗口调节",
+  guideStep3Desc:
+    "拖动左上角 GhostTV 移动窗口（靠近边缘自动磁吸）；顶栏自带播放/静音/纯净切换，点滑块图标打开控制中心可使用全部鼠标遥控按钮；悬停顶栏百分比滚动滚轮可调透明度。",
+  guideStep4Title: "4. 幽灵穿透锁定与随时解锁",
+  guideStep4DescPrefix: "点紫色「穿透」锁定后顶栏隐藏、点击直穿进游戏。随时按 ",
+  guideStep4DescSuffix:
+    " 或右键右下角系统托盘图标即可解锁。觉得默认四键太长？在「控制中心 → 全局热键」可一键切换到单手小键盘或 F 功能键方案。",
+  guideGoControlsBtn: "去选单手热键 / 装插件",
+  guideToggleHomeBtn: "新手教程",
+  guideCloseHomeBtn: "收起教程",
   overlaySection: "悬浮与幽灵躲避",
   languageLabel: "界面语言",
   languageSub: "同步切换控制中心、首页、托盘与提示文案",
@@ -273,7 +354,7 @@ const ZH_CN: Messages = {
   installChromeBtn: "安装 Chrome 插件",
   openFolderBtn: "打开插件目录",
   companionQuickTip:
-    "① 点击上方按钮自动释放内置插件、复制目录并拉起浏览器扩展页 → ② 打开「开发人员模式」→「加载解压缩的扩展」→ Ctrl+V 回车（支持免弹窗直连与当前站点登录态同步）。",
+    "① 点击上方按钮自动释放内置插件、复制目录并拉起浏览器扩展页 → ② 打开「开发人员模式」→「加载解压缩的扩展」→ Ctrl+V 回车（支持免弹窗直连，以及 B站/YouTube/Twitch/虎牙/斗鱼 登录态安全同步）。",
   copiedBookmarklet: "已复制书签代码 ✓",
   copyBookmarkletFailed: "复制书签代码失败，请稍后重试。",
   bookmarkletBtn: "免安装书签脚本 (Bookmarklet)",
@@ -363,18 +444,62 @@ const EN_US: Messages = {
   unfavoritePage: "Remove from favorites",
   favoriteUpdateFailed: "Failed to update favorite.",
   pureMode: "Pure TV Mode",
+  pureModeHintTitle: "Pure TV Mode (turn off for Browse Mode to sign in or switch quality)",
+  playPauseTitle: "Play / Pause",
+  toggleMuteTitle: "Mute / Unmute",
+  quickGuideBtnTitle: "30-Second Quick Guide",
   opacityChipTitle: "Scroll to adjust opacity, click to open Settings",
   lockClickThroughTitle: "Lock click-through & collapse bar",
   ghostLabel: "Ghost",
-  settingsAndHotkeys: "Settings & Hotkeys",
+  settingsAndHotkeys: "Settings, Quick Controls & Hotkeys",
   hideToTrayTitle: "Hide to tray",
   hideWindowTitle: "Hide to system tray",
   quitAppTitle: "Quit GhostTV",
   drawerTitle: "GhostTV Control Center",
+  drawerTabSettings: "Controls",
+  drawerTabGuide: "Quick Guide",
   anticheatBadge: "Zero-Injection · Anti-Cheat Safe",
   closeDrawer: "Back to Video (Esc)",
+  quickControlsHeading: "Quick Mouse Controls",
+  quickBtnPlayPause: "Play / Pause",
+  quickBtnSeekBack: "-10s",
+  quickBtnSeekForward: "+10s",
+  quickBtnMute: "Mute",
+  quickBtnDanmaku: "Danmaku",
+  quickBtnCorner: "Next Corner",
+  quickBtnBrowseMode: "Browse Mode",
+  quickBtnPureMode: "Pure Mode",
+  quickBtnLock: "Ghost Lock",
+  quickBrowseLoginTip:
+    "Stuck on SD quality or need to sign in? Switch to Browse Mode to reveal the site's login button — your session persists automatically.",
+  opacityDownBtn: "-10%",
+  opacityUpBtn: "+10%",
   numLockOffNotice: "Enable NumLock before recording Numpad digits or decimal key.",
   saveHotkeyFailed: "Failed to save hotkey. Please try again.",
+  hotkeyPresetLabel: "Presets:",
+  hotkeyPresetDefault: "Safe Default",
+  hotkeyPresetNumpad: "Numpad",
+  hotkeyPresetFunction: "F-Keys",
+  hotkeyPresetAppliedFailed: "Failed to apply hotkey preset. Please try again.",
+  guideHeading: "30-Second Quick Start",
+  guideSub: "Zero-injection & anti-cheat safe · 4 steps to get started",
+  guideStep1Title: "1. Use Borderless Windowed in Games",
+  guideStep1Desc:
+    "Exclusive fullscreen covers zero-injection overlays — set your game to Borderless Windowed. If your game launcher runs as Administrator, run GhostTV at the same privilege level (or disable admin launch for the game).",
+  guideStep2Title: "2. HD Quality & Auto Sign-In",
+  guideStep2Desc:
+    "Install the built-in browser extension to send videos and securely sync login cookies for Bilibili, YouTube, Twitch, Huya, and Douyu. Or toggle off Pure Mode (TV icon) once to sign in directly — cookies persist automatically.",
+  guideStep3Title: "3. Mouse Controls & Window Positioning",
+  guideStep3Desc:
+    "Drag the GhostTV badge to move (auto-snaps to screen edges). Use the top bar or Control Center Quick Controls for playback, mute, danmaku, and corner cycling, or scroll on the opacity chip.",
+  guideStep4Title: "4. Click-Through Lock & Easy Unlock",
+  guideStep4DescPrefix:
+    "Click Ghost in the top bar to collapse chrome and pass clicks through to your game. Press ",
+  guideStep4DescSuffix:
+    " or right-click the system tray icon anytime to unlock. Prefer one-handed keys? Switch to the Numpad or F-Keys preset in Controls.",
+  guideGoControlsBtn: "Open Controls & Presets",
+  guideToggleHomeBtn: "Quick Guide",
+  guideCloseHomeBtn: "Hide Guide",
   overlaySection: "Overlay & Ghost Dodge",
   languageLabel: "Language",
   languageSub: "Updates UI, home screen, tray menu, and OSD toasts",
@@ -450,7 +575,7 @@ const EN_US: Messages = {
   installChromeBtn: "Chrome Extension",
   openFolderBtn: "Open Folder",
   companionQuickTip:
-    "Click above to extract the bundled extension, copy its path, and open the extensions page → enable Developer mode → Load unpacked → Ctrl+V + Enter.",
+    "Click above to extract the bundled extension, copy its path, and open the extensions page → enable Developer mode → Load unpacked → Ctrl+V + Enter (supports popup-free handoff and secure login sync for Bilibili/YouTube/Twitch/Huya/Douyu).",
   copiedBookmarklet: "Bookmarklet copied ✓",
   copyBookmarkletFailed: "Failed to copy bookmarklet. Please try again.",
   bookmarkletBtn: "Zero-Install Bookmarklet",

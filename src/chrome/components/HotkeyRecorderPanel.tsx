@@ -1,4 +1,9 @@
 import { RotateCcw } from "lucide-react";
+import {
+  detectActiveHotkeyPreset,
+  HOTKEY_PRESETS,
+  type HotkeyPresetId,
+} from "../../shared/hotkeyPresets";
 import { getMessages, type AppLocale } from "../../shared/i18n";
 import { resetHotkeys, updateHotkeys } from "../../shared/tauri";
 import type {
@@ -171,6 +176,18 @@ export function HotkeyRecorderPanel({
 }: HotkeyRecorderPanelProps) {
   const conflictSet = new Set(hotkeyWarnings);
   const t = getMessages(locale);
+  const activePreset = detectActiveHotkeyPreset(hotkeys);
+
+  async function handleApplyPreset(presetId: HotkeyPresetId) {
+    onRecordingFieldChange(null);
+    onNotice(null);
+    try {
+      const next = await updateHotkeys({ ...HOTKEY_PRESETS[presetId] });
+      onStateChange(next);
+    } catch {
+      onNotice(t.hotkeyPresetAppliedFailed);
+    }
+  }
 
   async function handleDisableHotkey(field: HotkeyField) {
     onRecordingFieldChange(null);
@@ -210,6 +227,32 @@ export function HotkeyRecorderPanel({
           <RotateCcw size={11} />
           {t.resetDefaults}
         </button>
+      </div>
+      <div className="hotkey-preset-row">
+        <span className="hotkey-preset-label">{t.hotkeyPresetLabel}</span>
+        <div className="hotkey-preset-pills">
+          <button
+            type="button"
+            className={`adapter-pill ${activePreset === "default" ? "active" : ""}`}
+            onClick={() => void handleApplyPreset("default")}
+          >
+            {t.hotkeyPresetDefault}
+          </button>
+          <button
+            type="button"
+            className={`adapter-pill ${activePreset === "numpad" ? "active" : ""}`}
+            onClick={() => void handleApplyPreset("numpad")}
+          >
+            {t.hotkeyPresetNumpad}
+          </button>
+          <button
+            type="button"
+            className={`adapter-pill ${activePreset === "function" ? "active" : ""}`}
+            onClick={() => void handleApplyPreset("function")}
+          >
+            {t.hotkeyPresetFunction}
+          </button>
+        </div>
       </div>
       <div className="hotkey-list">
         {HOTKEY_FIELDS.map((field) => {
