@@ -181,6 +181,27 @@
         cursor: pointer;
       }
 
+      .option-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .option-sub {
+        font-size: 10.5px;
+        line-height: 1.35;
+        color: var(--text-muted);
+      }
+
+      .option-sub.supported {
+        color: var(--ok);
+      }
+
+      .option-sub.unsupported {
+        color: var(--warn);
+      }
+
       .pair-box {
         border-radius: 8px;
         padding: 8px 10px;
@@ -323,7 +344,12 @@
 
       <label class="option-row" for="toggle-sync-cookies">
         <input id="toggle-sync-cookies" type="checkbox" checked />
-        <span>同步当前站点登录态（双向校验安全传输）</span>
+        <span class="option-copy">
+          <span>同步当前站点登录态（高清画质）</span>
+          <span id="cookie-support-hint" class="option-sub">
+            支持 B站 / YouTube / Twitch / 虎牙 / 斗鱼
+          </span>
+        </span>
       </label>
 
       <section class="pair-box">
@@ -352,8 +378,8 @@
       </a>
 
       <footer class="footer">
-        仅在完成 <code>127.0.0.1:17892</code> 双向身份校验后才会同步 Cookie；未运行时自动回退
-        <code>ghosttv://</code> 并在就绪确认后暂停原片与补发登录态。
+        仅在完成 <code>127.0.0.1:17892</code> 双向身份校验后同步白名单站点 Cookie（B站/YouTube/Twitch/虎牙/斗鱼）；其他站点可在
+        GhostTV 内切回「浏览模式」登录一次并自动记住。
       </footer>
     </main>
 

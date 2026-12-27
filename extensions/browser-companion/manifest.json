@@ -19,6 +19,8 @@
     "*://*.bilibili.com/*",
     "*://*.youtube.com/*",
     "*://*.twitch.tv/*",
+    "*://*.huya.com/*",
+    "*://*.douyu.com/*",
     "http://127.0.0.1:17892/*"
   ],
   "action": {

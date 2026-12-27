@@ -18,6 +18,8 @@ const WHITELISTED_COOKIE_DOMAINS = [
   ".bilibili.com",
   ".youtube.com",
   ".twitch.tv",
+  ".huya.com",
+  ".douyu.com",
 ];
 
 // Auth-critical cookies sorted first in case a site ever exceeds MAX_COOKIES_PER_HANDOFF.
@@ -42,11 +44,28 @@ const PRIORITY_COOKIE_NAMES = new Set([
   "auth-token",
   "twilight-user",
   "persistent",
+  "yyuid",
+  "udb_uid",
+  "udb_n",
+  "udb_oar",
+  "udb_biztoken",
+  "huya_ua",
+  "u",
+  "u_login",
+  "acf_auth",
+  "acf_uid",
+  "acf_ltkid",
+  "acf_stk",
+  "acf_username",
+  "acf_biz",
+  "acf_ct",
+  "acf_did",
+  "dy_did",
 ]);
 
 let activeHandoffSeq = 0;
 
-function getAllowedCookieDomain(rawUrl) {
+export function getAllowedCookieDomain(rawUrl) {
   let parsed;
   try {
     parsed = new URL(rawUrl);
@@ -359,16 +378,16 @@ export async function performHandoff({
     return { ok: false, error: "superseded" };
   }
 
+  const allowedDomain = getAllowedCookieDomain(url);
+  const cookieSyncSupported = Boolean(allowedDomain);
+
   // If pairing token is absent and cookies are requested, fail closed so cookies are never leaked.
-  if (!token && shouldSyncCookies) {
-    const allowedDomain = getAllowedCookieDomain(url);
-    if (allowedDomain) {
-      return {
-        ok: false,
-        error: "unpaired",
-        ghostUrl: buildGhostUrl(url, safeSeconds, autoGhost !== false, requestId),
-      };
-    }
+  if (!token && shouldSyncCookies && allowedDomain) {
+    return {
+      ok: false,
+      error: "unpaired",
+      ghostUrl: buildGhostUrl(url, safeSeconds, autoGhost !== false, requestId),
+    };
   }
 
   const cookies =
@@ -427,6 +446,7 @@ export async function performHandoff({
           ok: true,
           mode: "loopback",
           requestId,
+          cookieSyncSupported,
           cookieCount: cookies.length,
           cookiesApplied: postResult.cookiesApplied,
           cookiesRejected: postResult.cookiesRejected,
@@ -473,6 +493,7 @@ export async function performHandoff({
     pendingConfirm: true,
     requestId,
     ghostUrl,
+    cookieSyncSupported,
     cookieCount: cookies.length,
   };
 }

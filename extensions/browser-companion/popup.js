@@ -3,6 +3,7 @@
   const btnWindow = document.getElementById("btn-window");
   const togglePause = document.getElementById("toggle-pause");
   const toggleSyncCookies = document.getElementById("toggle-sync-cookies");
+  const cookieSupportHint = document.getElementById("cookie-support-hint");
   const statusEl = document.getElementById("status");
   const fallbackLink = document.getElementById("fallback-link");
   const pairStatusEl = document.getElementById("pair-status");
@@ -32,6 +33,59 @@
   function setBusy(busy) {
     btnGhost.disabled = busy;
     btnWindow.disabled = busy;
+  }
+
+  const SUPPORTED_COOKIE_DOMAINS = [
+    ".bilibili.com",
+    ".youtube.com",
+    ".twitch.tv",
+    ".huya.com",
+    ".douyu.com",
+  ];
+
+  function matchesSupportedCookieSite(rawUrl) {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return false;
+      }
+      const host = parsed.hostname.toLowerCase();
+      return SUPPORTED_COOKIE_DOMAINS.some((root) => {
+        const bare = root.slice(1);
+        return host === bare || host.endsWith(root);
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  async function refreshCookieSupportHint() {
+    if (!cookieSupportHint) return;
+    try {
+      const [tab] = await chrome.tabs.query({
+        active: true,
+        currentWindow: true,
+      });
+      if (!tab || !tab.url || !/^https?:\/\//i.test(tab.url)) {
+        cookieSupportHint.className = "option-sub";
+        cookieSupportHint.textContent =
+          "支持 B站 / YouTube / Twitch / 虎牙 / 斗鱼";
+        return;
+      }
+      if (matchesSupportedCookieSite(tab.url)) {
+        cookieSupportHint.className = "option-sub supported";
+        cookieSupportHint.textContent =
+          "✓ 当前站点支持安全同步登录态（双向校验）";
+      } else {
+        cookieSupportHint.className = "option-sub unsupported";
+        cookieSupportHint.textContent =
+          "当前站点不自动传 Cookie，可在 GhostTV 关纯净模式手动登录一次";
+      }
+    } catch {
+      cookieSupportHint.className = "option-sub";
+      cookieSupportHint.textContent =
+        "支持 B站 / YouTube / Twitch / 虎牙 / 斗鱼";
+    }
   }
 
   async function refreshPairingStatus() {
@@ -184,9 +238,24 @@
           setStatus(
             `✓ 已免弹窗直连（${modeText}），登录态已同步 ${applied} 项${rejected > 0 ? `（过滤 ${rejected} 项）` : ""}`
           );
-        } else {
-          setStatus(`✓ 已免弹窗直连 GhostTV（${modeText}）`);
+          window.setTimeout(() => window.close(), 700);
+          return;
         }
+        if (toggleSyncCookies.checked && response.cookieSyncSupported) {
+          setStatus(
+            `✓ 已直连（${modeText}），未读取到登录 Cookie（如遇标清请先在浏览器或 GhostTV 登录）`,
+            "warn"
+          );
+          return;
+        }
+        if (toggleSyncCookies.checked && response.cookieSyncSupported === false) {
+          setStatus(
+            `✓ 已直连（${modeText}）；该站点需在 GhostTV 点电视图标切「浏览模式」登录一次`,
+            "warn"
+          );
+          return;
+        }
+        setStatus(`✓ 已免弹窗直连 GhostTV（${modeText}）`);
         window.setTimeout(() => window.close(), 700);
         return;
       }
@@ -239,4 +308,5 @@
 
   loadSettings();
   refreshPairingStatus();
+  refreshCookieSupportHint();
 })();

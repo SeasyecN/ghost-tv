@@ -1,8 +1,9 @@
 //! Pure domain validation for browser companion session handoff & whitelisted cookies.
 //!
 //! Security guarantees:
-//! - Strictly whitelists only `.bilibili.com`, `.youtube.com`, and `.twitch.tv` (matching
-//!   the target video URL's site domain). Generic `.google.com` and arbitrary domains are rejected.
+//! - Strictly whitelists only `.bilibili.com`, `.youtube.com`, `.twitch.tv`, `.huya.com`,
+//!   and `.douyu.com` (matching the target video URL's site domain). Generic `.google.com`
+//!   and arbitrary domains are rejected.
 //! - Validates cookie `name`, `value`, `domain`, `path`, `sameSite`, and `expirationDate`.
 //! - Never prints or exposes raw cookie `value` in `Debug` or error messages.
 
@@ -19,7 +20,13 @@ pub const MAX_COOKIE_PATH_LEN: usize = 1_024;
 /// 2100-01-01T00:00:00Z in Unix seconds.
 pub const MAX_COOKIE_EXPIRES_UNIX: f64 = 4_102_444_800.0;
 
-const WHITELISTED_COOKIE_DOMAINS: &[&str] = &[".bilibili.com", ".youtube.com", ".twitch.tv"];
+const WHITELISTED_COOKIE_DOMAINS: &[&str] = &[
+    ".bilibili.com",
+    ".youtube.com",
+    ".twitch.tv",
+    ".huya.com",
+    ".douyu.com",
+];
 
 fn default_cookie_path() -> String {
     "/".to_string()
@@ -270,8 +277,9 @@ pub fn is_allowed_extension_origin(origin: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Returns the whitelisted cookie root domain (`.bilibili.com`, `.youtube.com`, or `.twitch.tv`)
-/// if and only if `url` is a valid HTTP/HTTPS URL whose host belongs to that site.
+/// Returns the whitelisted cookie root domain (`.bilibili.com`, `.youtube.com`, `.twitch.tv`,
+/// `.huya.com`, or `.douyu.com`) if and only if `url` is a valid HTTP/HTTPS URL whose host
+/// belongs to that site.
 pub fn allowed_site_domain_for_url(url: &str) -> Option<&'static str> {
     let normalized = normalize_http_url(url)?;
     let host = extract_host_lowercase(&normalized)?;
@@ -695,6 +703,22 @@ mod tests {
             allowed_site_domain_for_url("https://www.twitch.tv/shroud"),
             Some(".twitch.tv")
         );
+        assert_eq!(
+            allowed_site_domain_for_url("https://www.huya.com/660000"),
+            Some(".huya.com")
+        );
+        assert_eq!(
+            allowed_site_domain_for_url("https://m.huya.com/lpl"),
+            Some(".huya.com")
+        );
+        assert_eq!(
+            allowed_site_domain_for_url("https://www.douyu.com/123456"),
+            Some(".douyu.com")
+        );
+        assert_eq!(
+            allowed_site_domain_for_url("https://v.douyu.com/show/abc"),
+            Some(".douyu.com")
+        );
 
         // Must reject unrelated, lookalike, or userinfo-spoofed URLs
         assert_eq!(
@@ -702,6 +726,9 @@ mod tests {
             None
         );
         assert_eq!(allowed_site_domain_for_url("https://evilbilibili.com/"), None);
+        assert_eq!(allowed_site_domain_for_url("https://evilhuya.com/660000"), None);
+        assert_eq!(allowed_site_domain_for_url("https://huya.com.evil.com/lpl"), None);
+        assert_eq!(allowed_site_domain_for_url("https://evildouyu.com/123"), None);
         assert_eq!(
             allowed_site_domain_for_url("https://bilibili.com.evil.com/video/BV1"),
             None
@@ -747,6 +774,34 @@ mod tests {
             Some(1_700_000_000.0)
         )
         .is_ok());
+        assert!(validate_cookie(
+            &sample_cookie("udb_uid", "secret", ".huya.com"),
+            ".huya.com",
+            Some(1_700_000_000.0)
+        )
+        .is_ok());
+        assert!(validate_cookie(
+            &sample_cookie("acf_auth", "secret", ".douyu.com"),
+            ".douyu.com",
+            Some(1_700_000_000.0)
+        )
+        .is_ok());
+        assert_eq!(
+            validate_cookie(
+                &sample_cookie("acf_auth", "secret", ".douyu.com"),
+                ".huya.com",
+                Some(1_700_000_000.0)
+            ),
+            Err(CookieValidationError::DomainNotAllowed)
+        );
+        assert_eq!(
+            validate_cookie(
+                &sample_cookie("udb_uid", "secret", ".huya.com"),
+                ".douyu.com",
+                Some(1_700_000_000.0)
+            ),
+            Err(CookieValidationError::DomainNotAllowed)
+        );
 
         for bad_domain in [
             ".google.com",
