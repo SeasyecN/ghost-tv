@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { huyaAdapter } from "./huya";
 import {
   isAuthHost,
   isWatchPage,
@@ -108,5 +109,17 @@ describe("site adapter registry", () => {
     expect(isAuthHost("passport.bilibili.com")).toBe(true);
     expect(isAuthHost("accounts.google.com")).toBe(true);
     expect(isAuthHost("www.bilibili.com")).toBe(false);
+  });
+
+  it("keeps Huya pure-mode CSS safe for body.sidebar-min and native player controls", () => {
+    // Regression guard: Huya places `.sidebar-min` directly on <body>.
+    const cssWithoutComments = huyaAdapter.pureModeCss.replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    expect(cssWithoutComments).not.toMatch(/\.sidebar-min\b/);
+    expect(cssWithoutComments).toContain("#videoContainer");
+    expect(cssWithoutComments).toContain("#player-ctrl-wrap");
+    expect(cssWithoutComments).toContain("#matchComponent2");
   });
 });
