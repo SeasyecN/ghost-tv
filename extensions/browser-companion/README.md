@@ -9,7 +9,7 @@
 - **白名单登录态同步（可选开关，默认开启）**：仅通过官方 `chrome.cookies` API 读取目标视频站白名单域名（`.bilibili.com` / `.youtube.com` / `.twitch.tv` / `.huya.com` / `.douyu.com`），严格排除 `.google.com` 与其他无关域名，直写 GhostTV WebView2 原生 `CookieManager`（不读硬盘 Cookie 数据库、不打印日志、不写入 `ghosttv://` URL 或 `config.json`）。其他站点可在 GhostTV 内关闭纯净模式登录一次并持久记住。
 - **扩展弹窗与右键菜单**：自由选择「一键穿透播放」或「悬浮窗口播放（带顶栏）」，支持开关“确认直连后暂停浏览器原视频”与“同步当前站点登录态”。
 
-> **推荐安装方式**：无需手动下载 zip，直接在 GhostTV **首页** 或 **设置抽屉** 点击 **「一键安装 Edge 插件」** / **「安装 Chrome 插件」**，程序会自动释放最新插件到 `%LOCALAPPDATA%\GhostTV\browser-extension\`、复制路径到剪贴板并拉起浏览器扩展页。
+> **推荐安装与升级方式**：无需手动下载 zip，直接在 GhostTV **首页** 或 **控制中心** 点击 **「一键安装 Edge 插件」** / **「安装 Chrome 插件」**，程序会自动释放最新插件到 `%LOCALAPPDATA%\GhostTV\browser-extension\`、复制路径到剪贴板并拉起浏览器扩展页。升级 GhostTV 新版本后，重新点一次安装按钮并在扩展页点刷新图标即可启用新站点权限（如虎牙 / 斗鱼登录态同步）。
 
 ---
 
@@ -28,9 +28,10 @@
 
 ## English Installation Guide
 
-### Option 1: Built-in One-Click Installer (Recommended)
-1. Click **"一键安装 Edge 插件"** or **"安装 Chrome 插件"** on GhostTV's home screen or in **Settings**. GhostTV extracts the bundled extension and a local `pairing.json` token to `%LOCALAPPDATA%\GhostTV\browser-extension\`, copies the path to your clipboard, and opens `edge://extensions` (or `chrome://extensions`).
+### Option 1: Built-in One-Click Installer & Upgrade (Recommended)
+1. Click **Install Edge Extension** or **Chrome Extension** on GhostTV's home screen or in **Control Center**. GhostTV extracts the bundled extension and a local `pairing.json` token to `%LOCALAPPDATA%\GhostTV\browser-extension\`, copies the path to your clipboard, and opens `edge://extensions` (or `chrome://extensions`).
 2. Enable **Developer mode**, click **Load unpacked**, press `Ctrl+V` in the folder dialog, and press Enter.
+3. After upgrading GhostTV to a newer release, click the install button again and press **Reload** on the extension card to apply updated permissions (such as `.huya.com` / `.douyu.com` cookie sync).
 
 ### Option 2: Manual Load (Standalone Zip)
 1. Extract `GhostTV_*_browser-extension.zip` to a permanent folder (or use `extensions/browser-companion/` from this repo).
