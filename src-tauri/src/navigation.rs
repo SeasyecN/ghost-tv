@@ -543,11 +543,12 @@ pub(crate) fn handle_hotkey(app: &AppHandle, action: HotkeyAction) {
         HotkeyAction::OpacityDown => adjust_opacity(app, -0.10),
         HotkeyAction::TogglePureMode => {
             if let Some(state) = app.try_state::<AppState>() {
-                let next = {
+                let (next, memory_saver) = {
                     let mut rt = state.runtime.lock().expect("runtime lock");
                     rt.config.pure_mode = !rt.config.pure_mode;
-                    rt.config.pure_mode
+                    (rt.config.pure_mode, rt.config.memory_saver)
                 };
+                state.sync_resource_filter_flag(next, memory_saver);
                 state.save_config();
                 sync_stage_pure_mode(app, next, false);
                 emit_state(app);
@@ -576,6 +577,24 @@ pub(crate) fn handle_hotkey(app: &AppHandle, action: HotkeyAction) {
             let _ = app.run_on_main_thread(move || {
                 cycle_window_corner(&handle);
             });
+        }
+        HotkeyAction::VolumeUp => {
+            eval_stage(
+                app,
+                "window.__GHOST_TV__ && window.__GHOST_TV__.adjustVolume(0.1);",
+            );
+        }
+        HotkeyAction::VolumeDown => {
+            eval_stage(
+                app,
+                "window.__GHOST_TV__ && window.__GHOST_TV__.adjustVolume(-0.1);",
+            );
+        }
+        HotkeyAction::CycleSpeed => {
+            eval_stage(
+                app,
+                "window.__GHOST_TV__ && window.__GHOST_TV__.cyclePlaybackRate();",
+            );
         }
     }
 }
@@ -607,40 +626,51 @@ pub(crate) fn handle_stage_page_load(
 ) {
     let is_local = is_local_stage_url(url);
     let is_http = url.scheme() == "http" || url.scheme() == "https";
-    let (pure_mode, memory_saver, locale, pending_seek) = if let Some(state) = app.try_state::<AppState>() {
-        let mut rt = state.runtime.lock().expect("runtime lock");
-        if is_local {
-            rt.current_url = "ghosttv://home".into();
-            rt.is_local_stage = true;
-        } else if is_http {
-            let url_str = url.to_string();
-            rt.current_url = url_str.clone();
-            rt.is_local_stage = false;
-            if record_config_visit(&mut rt.config, &url_str) {
-                let _ = rt.config.save_to_path(&rt.config_path);
+    let (pure_mode, memory_saver, locale, pending_seek, should_save) =
+        if let Some(state) = app.try_state::<AppState>() {
+            let mut rt = state.runtime.lock().expect("runtime lock");
+            let mut save = false;
+            if is_local {
+                rt.current_url = "ghosttv://home".into();
+                rt.is_local_stage = true;
+            } else if is_http {
+                let url_str = url.to_string();
+                rt.current_url = url_str.clone();
+                rt.is_local_stage = false;
+                save = record_config_visit(&mut rt.config, &url_str);
             }
-        }
-        #[cfg(not(windows))]
-        let seek = if is_finished && !is_local && is_http {
-            let url_str = url.as_str();
-            if rt
-                .pending_seek
-                .as_ref()
-                .is_some_and(|p| urls_match_for_seek(&p.target_url, url_str))
-            {
-                rt.pending_seek.take().map(|p| p.seconds)
+            #[cfg(not(windows))]
+            let seek = if is_finished && !is_local && is_http {
+                let url_str = url.as_str();
+                if rt
+                    .pending_seek
+                    .as_ref()
+                    .is_some_and(|p| urls_match_for_seek(&p.target_url, url_str))
+                {
+                    rt.pending_seek.take().map(|p| p.seconds)
+                } else {
+                    None
+                }
             } else {
                 None
-            }
+            };
+            #[cfg(windows)]
+            let seek: Option<u32> = None;
+            (
+                rt.config.pure_mode,
+                rt.config.memory_saver,
+                rt.config.locale,
+                seek,
+                save,
+            )
         } else {
-            None
+            (true, true, Locale::ZhCn, None, false)
         };
-        #[cfg(windows)]
-        let seek: Option<u32> = None;
-        (rt.config.pure_mode, rt.config.memory_saver, rt.config.locale, seek)
-    } else {
-        (true, true, Locale::ZhCn, None)
-    };
+    if should_save {
+        if let Some(state) = app.try_state::<AppState>() {
+            state.save_config();
+        }
+    }
 
     if is_finished {
         let pure_flag = if pure_mode { "true" } else { "false" };
@@ -783,16 +813,13 @@ pub(crate) fn attach_stage_navigation_handlers(app: &AppHandle, stage: &tauri::W
                 let Ok(mut rt) = state.runtime.lock() else {
                     return false;
                 };
-                let changed_title = {
-                    let cfg = &mut rt.config;
-                    update_item_title(&mut cfg.history, &mut cfg.favorites, &source_url, &doc_title)
-                };
-                if changed_title {
-                    let _ = rt.config.save_to_path(&rt.config_path);
-                }
-                changed_title
+                let cfg = &mut rt.config;
+                update_item_title(&mut cfg.history, &mut cfg.favorites, &source_url, &doc_title)
             });
             if changed {
+                if let Some(state) = app_title.try_state::<AppState>() {
+                    state.save_config();
+                }
                 emit_state(&app_title);
             }
             Ok(())

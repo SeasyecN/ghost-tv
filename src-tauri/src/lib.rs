@@ -11,6 +11,7 @@ mod protocol;
 mod stage_filter;
 mod state;
 mod tray;
+mod updater;
 mod window_ops;
 
 use crate::handoff::HandoffAuth;
@@ -169,6 +170,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     let autostart_enabled = autostart::is_enabled();
     let initial_locale = config.locale;
+    let initial_filter_active = config.pure_mode && config.memory_saver;
     let restore_locked =
         initial.auto_ghost || (config.remember_click_through && config.last_click_through);
 
@@ -196,6 +198,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         handoff_auth,
         snapping: AtomicBool::new(false),
         geometry_seq: AtomicU64::new(0),
+        resource_filter_active: AtomicBool::new(initial_filter_active),
     });
 
     setup_tray(app, initial_locale)?;
@@ -263,6 +266,7 @@ pub fn run() {
             commands::stage_media_action,
             commands::hide_window,
             commands::cycle_corner,
+            commands::set_window_size_preset,
             commands::get_monitors,
             commands::move_to_monitor,
             commands::reset_position,
@@ -272,6 +276,8 @@ pub fn run() {
             commands::remove_favorite,
             commands::remove_history_item,
             commands::clear_history,
+            commands::check_for_updates,
+            commands::open_release_page,
             commands::quit_app,
         ])
         .run(tauri::generate_context!())

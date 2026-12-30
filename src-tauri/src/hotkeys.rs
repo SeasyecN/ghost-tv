@@ -18,6 +18,9 @@ pub enum HotkeyAction {
     ToggleMute,
     PlayClipboard,
     CycleCorner,
+    VolumeUp,
+    VolumeDown,
+    CycleSpeed,
 }
 
 impl HotkeyAction {
@@ -35,6 +38,9 @@ impl HotkeyAction {
             Self::ToggleMute => "toggleMute",
             Self::PlayClipboard => "playClipboard",
             Self::CycleCorner => "cycleCorner",
+            Self::VolumeUp => "volumeUp",
+            Self::VolumeDown => "volumeDown",
+            Self::CycleSpeed => "cycleSpeed",
         }
     }
 }
@@ -52,7 +58,7 @@ impl HotkeyRegistry {
         let manager = app.global_shortcut();
         let _ = manager.unregister_all();
 
-        let entries: [(&str, HotkeyAction); 12] = [
+        let entries: [(&str, HotkeyAction); 15] = [
             (&map.toggle_click_through, HotkeyAction::ToggleClickThrough),
             (&map.boss_key, HotkeyAction::BossKey),
             (&map.play_pause, HotkeyAction::PlayPause),
@@ -65,6 +71,9 @@ impl HotkeyRegistry {
             (&map.toggle_mute, HotkeyAction::ToggleMute),
             (&map.play_clipboard, HotkeyAction::PlayClipboard),
             (&map.cycle_corner, HotkeyAction::CycleCorner),
+            (&map.volume_up, HotkeyAction::VolumeUp),
+            (&map.volume_down, HotkeyAction::VolumeDown),
+            (&map.cycle_speed, HotkeyAction::CycleSpeed),
         ];
 
         let mut next_map = HashMap::new();
@@ -132,9 +141,33 @@ mod tests {
     #[test]
     fn cycle_corner_key_name_and_default_shortcut() {
         assert_eq!(HotkeyAction::CycleCorner.key_name(), "cycleCorner");
+        assert_eq!(HotkeyAction::VolumeUp.key_name(), "volumeUp");
+        assert_eq!(HotkeyAction::VolumeDown.key_name(), "volumeDown");
+        assert_eq!(HotkeyAction::CycleSpeed.key_name(), "cycleSpeed");
         let default_map = HotkeyMap::default();
         assert_eq!(default_map.cycle_corner, "Ctrl+Alt+Shift+C");
-        assert!(default_map.cycle_corner.parse::<Shortcut>().is_ok());
+        for combo in [
+            &default_map.toggle_click_through,
+            &default_map.boss_key,
+            &default_map.play_pause,
+            &default_map.seek_backward,
+            &default_map.seek_forward,
+            &default_map.opacity_up,
+            &default_map.opacity_down,
+            &default_map.toggle_pure_mode,
+            &default_map.toggle_danmaku,
+            &default_map.toggle_mute,
+            &default_map.play_clipboard,
+            &default_map.cycle_corner,
+            &default_map.volume_up,
+            &default_map.volume_down,
+            &default_map.cycle_speed,
+        ] {
+            assert!(
+                combo.parse::<Shortcut>().is_ok(),
+                "expected default shortcut {combo} to parse"
+            );
+        }
     }
 
     #[test]
@@ -174,6 +207,9 @@ mod tests {
             "Alt+Up",
             "Alt+Down",
             "Alt+D",
+            "Alt+Equal",
+            "Alt+Minus",
+            "Alt+S",
         ];
 
         for key in keys {

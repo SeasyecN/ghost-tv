@@ -8,7 +8,8 @@ use crate::state::{
 use ghost_core::config::{step_opacity, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH};
 use ghost_core::layout::{
     center_window_on_monitor, compute_dual_layout, find_current_monitor_index,
-    next_corner_position, snap_window_to_monitor, IntRect, LayoutMode,
+    next_corner_position, resize_window_in_monitor, snap_window_to_monitor, IntRect, LayoutMode,
+    WindowSizePreset,
 };
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -589,6 +590,91 @@ pub(crate) fn cycle_window_monitor(app: &AppHandle) {
     let current = monitors.iter().position(|m| m.is_current).unwrap_or(0);
     let next = (current + 1) % monitors.len();
     let _ = move_window_to_monitor(app, next);
+}
+
+pub(crate) fn apply_window_size_preset(
+    app: &AppHandle,
+    preset: WindowSizePreset,
+) -> Result<(), String> {
+    let locale = locale_of(app);
+    let Some(window) = app.get_window(MAIN_WINDOW_LABEL) else {
+        return Err(i18n::err_window_not_ready(locale).into());
+    };
+    let Some(state) = app.try_state::<AppState>() else {
+        return Err(i18n::err_state_not_ready(locale).into());
+    };
+
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let (target_log_w, target_log_h) = preset.logical_size();
+    let target_phys_w = (target_log_w * scale).round().max(1.0) as i32;
+    let target_phys_h = (target_log_h * scale).round().max(1.0) as i32;
+
+    state.geometry_seq.fetch_add(1, Ordering::Relaxed);
+    state.snapping.store(true, Ordering::Relaxed);
+
+    let (applied_w, applied_h, applied_pos) =
+        if let (Ok(Some(monitor)), Ok(pos), Ok(outer_size)) = (
+            window.current_monitor(),
+            window.outer_position(),
+            window.outer_size(),
+        ) {
+            let work = monitor.work_area();
+            let mon_rect = IntRect {
+                x: work.position.x,
+                y: work.position.y,
+                width: work.size.width as i32,
+                height: work.size.height as i32,
+            };
+            let cur_rect = IntRect {
+                x: pos.x,
+                y: pos.y,
+                width: outer_size.width as i32,
+                height: outer_size.height as i32,
+            };
+            let next = resize_window_in_monitor(
+                cur_rect,
+                (target_phys_w, target_phys_h),
+                mon_rect,
+                8,
+            );
+            let next_log_w = (next.width as f64 / scale).max(MIN_WINDOW_WIDTH);
+            let next_log_h = (next.height as f64 / scale).max(MIN_WINDOW_HEIGHT);
+            let resize_res = window.set_size(LogicalSize::new(next_log_w, next_log_h));
+            let move_res = window.set_position(PhysicalPosition::new(next.x, next.y));
+            state.snapping.store(false, Ordering::Relaxed);
+            if resize_res.is_err() || move_res.is_err() {
+                return Err(i18n::err_resize_window(locale).into());
+            }
+            (
+                next_log_w,
+                next_log_h,
+                Some((
+                    (next.x as f64 / scale).round() as i32,
+                    (next.y as f64 / scale).round() as i32,
+                )),
+            )
+        } else {
+            let resize_res = window.set_size(LogicalSize::new(target_log_w, target_log_h));
+            state.snapping.store(false, Ordering::Relaxed);
+            if resize_res.is_err() {
+                return Err(i18n::err_resize_window(locale).into());
+            }
+            (target_log_w, target_log_h, None)
+        };
+
+    {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        rt.config.geometry.width = applied_w.max(MIN_WINDOW_WIDTH);
+        rt.config.geometry.height = applied_h.max(MIN_WINDOW_HEIGHT);
+        if let Some((lx, ly)) = applied_pos {
+            rt.config.geometry.x = Some(lx);
+            rt.config.geometry.y = Some(ly);
+        }
+    }
+    state.save_config();
+    sync_dual_webview_layout(app);
+    show_stage_toast(app, &i18n::toast_size_preset(locale, preset));
+    Ok(())
 }
 
 pub(crate) fn reset_window_position(app: &AppHandle) {

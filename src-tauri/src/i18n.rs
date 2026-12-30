@@ -2,7 +2,7 @@
 //! monitor labels, and IPC error strings (`zh-CN` / `en-US`).
 
 use ghost_core::config::Locale;
-use ghost_core::layout::Corner;
+use ghost_core::layout::{Corner, WindowSizePreset};
 
 pub(crate) struct TrayLabels {
     pub(crate) toggle_show: &'static str,
@@ -127,6 +127,87 @@ pub(crate) fn toast_single_monitor(locale: Locale) -> &'static str {
     match locale {
         Locale::ZhCn => "当前仅检测到 1 台显示器",
         Locale::EnUs => "Only 1 display detected",
+    }
+}
+
+pub(crate) fn toast_size_preset(locale: Locale, preset: WindowSizePreset) -> String {
+    let (w, h) = preset.logical_size();
+    let (wi, hi) = (w.round() as u32, h.round() as u32);
+    match locale {
+        Locale::ZhCn => {
+            let label = match preset {
+                WindowSizePreset::Small => "迷你",
+                WindowSizePreset::Medium => "标准",
+                WindowSizePreset::Large => "中大",
+                WindowSizePreset::XLarge => "宽屏",
+            };
+            format!("尺寸：{label} ({wi}×{hi})")
+        }
+        Locale::EnUs => {
+            let label = match preset {
+                WindowSizePreset::Small => "Mini",
+                WindowSizePreset::Medium => "Standard",
+                WindowSizePreset::Large => "Large",
+                WindowSizePreset::XLarge => "Cinema",
+            };
+            format!("Size: {label} ({wi}×{hi})")
+        }
+    }
+}
+
+pub(crate) fn err_invalid_size_preset(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "不支持的窗口尺寸预设。",
+        Locale::EnUs => "Unsupported window size preset.",
+    }
+}
+
+pub(crate) fn err_resize_window(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "调整窗口尺寸失败，请稍后重试。",
+        Locale::EnUs => "Failed to resize window. Please try again.",
+    }
+}
+
+pub(crate) fn err_update_network(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "连接 GitHub 检查更新失败，请检查网络连接后重试。",
+        Locale::EnUs => "Unable to reach GitHub to check for updates. Check your network and try again.",
+    }
+}
+
+pub(crate) fn err_update_rate_limit(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "GitHub API 访问过于频繁，请稍后再试或直接前往 Releases 页面查看。",
+        Locale::EnUs => "GitHub API rate limit reached. Try again later or open the Releases page directly.",
+    }
+}
+
+pub(crate) fn err_update_http(locale: Locale, status: u32) -> String {
+    match locale {
+        Locale::ZhCn => format!("检查更新失败（HTTP {status}），请稍后重试。"),
+        Locale::EnUs => format!("Update check failed (HTTP {status}). Please try again later."),
+    }
+}
+
+pub(crate) fn err_update_parse(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "解析 GitHub 版本信息失败，请直接前往 Releases 页面查看。",
+        Locale::EnUs => "Failed to parse GitHub release metadata. Open the Releases page directly.",
+    }
+}
+
+pub(crate) fn err_untrusted_release_url(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "已拒绝打开非官方 Releases 链接。",
+        Locale::EnUs => "Refused to open an untrusted release URL.",
+    }
+}
+
+pub(crate) fn err_open_release_page(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "打开浏览器失败，请手动访问 GitHub Releases 页面。",
+        Locale::EnUs => "Failed to launch default browser. Open GitHub Releases manually.",
     }
 }
 
@@ -290,6 +371,10 @@ mod tests {
         assert!(toast_locked(Locale::ZhCn, "").contains("托盘"));
         assert!(monitor_label(Locale::EnUs, 0, 1920, 1080, true).contains("Primary"));
         assert!(monitor_label(Locale::ZhCn, 1, 2560, 1440, false).contains("显示器 2"));
+        assert!(toast_size_preset(Locale::ZhCn, WindowSizePreset::Large).contains("720×445"));
+        assert!(toast_size_preset(Locale::EnUs, WindowSizePreset::Small).contains("Mini"));
+        assert!(err_update_http(Locale::ZhCn, 503).contains("503"));
+        assert!(err_update_http(Locale::EnUs, 503).contains("503"));
         assert!(err_autostart(Locale::EnUs, "当前平台暂不支持开机自启。").contains("not supported"));
     }
 }

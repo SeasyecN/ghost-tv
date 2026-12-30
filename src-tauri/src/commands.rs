@@ -13,11 +13,14 @@ use crate::state::{
     SettingsPatch, MAIN_WINDOW_LABEL, STAGE_WEBVIEW_LABEL,
 };
 use crate::tray::update_tray_locale;
+use crate::updater;
 use crate::window_ops::{
-    apply_click_through, cycle_window_corner, hide_main_window, list_monitors,
-    move_window_to_monitor, reset_window_position, sync_dual_webview_layout,
+    apply_click_through, apply_window_size_preset, cycle_window_corner, hide_main_window,
+    list_monitors, move_window_to_monitor, reset_window_position, sync_dual_webview_layout,
 };
 use ghost_core::config::HotkeyMap;
+use ghost_core::layout::WindowSizePreset;
+use ghost_core::updater::UpdateCheckInfo;
 use ghost_core::library::{
     clear_history as clear_history_items, pin_favorite as pin_favorite_item,
     remove_favorite_item, remove_history_item as remove_history_entry,
@@ -61,7 +64,7 @@ pub fn set_drawer_open(app: AppHandle, open: bool) -> AppStateSnapshot {
 #[tauri::command]
 pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot {
     let state = app.state::<AppState>();
-    let (pure_changed, memory_saver_changed, locale_changed) = {
+    let (pure_changed, memory_saver_changed, locale_changed, next_pure, next_memory_saver) = {
         let mut rt = state.runtime.lock().expect("runtime lock");
         let prev_pure = rt.config.pure_mode;
         let prev_memory_saver = rt.config.memory_saver;
@@ -107,8 +110,11 @@ pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot
             (prev_pure != rt.config.pure_mode).then_some(rt.config.pure_mode),
             (prev_memory_saver != rt.config.memory_saver).then_some(rt.config.memory_saver),
             (prev_locale != rt.config.locale).then_some(rt.config.locale),
+            rt.config.pure_mode,
+            rt.config.memory_saver,
         )
     };
+    state.sync_resource_filter_flag(next_pure, next_memory_saver);
 
     if let Some(window) = app.get_window(MAIN_WINDOW_LABEL) {
         state
@@ -222,6 +228,22 @@ pub fn stage_media_action(app: AppHandle, action: String) -> Result<(), String> 
             &app,
             "window.__GHOST_TV__ && window.__GHOST_TV__.toggleMute();",
         ),
+        "volumeUp" => eval_stage(
+            &app,
+            "window.__GHOST_TV__ && window.__GHOST_TV__.adjustVolume(0.1);",
+        ),
+        "volumeDown" => eval_stage(
+            &app,
+            "window.__GHOST_TV__ && window.__GHOST_TV__.adjustVolume(-0.1);",
+        ),
+        "cycleSpeed" => eval_stage(
+            &app,
+            "window.__GHOST_TV__ && window.__GHOST_TV__.cyclePlaybackRate();",
+        ),
+        "resetSpeed" => eval_stage(
+            &app,
+            "window.__GHOST_TV__ && window.__GHOST_TV__.setPlaybackRate(1);",
+        ),
         "toggleDanmaku" => eval_stage(
             &app,
             "window.__GHOST_TV__ && window.__GHOST_TV__.toggleDanmaku();",
@@ -241,6 +263,14 @@ pub fn hide_window(app: AppHandle) {
 #[tauri::command]
 pub async fn cycle_corner(app: AppHandle) -> Result<(), String> {
     run_on_main_sync(&app, cycle_window_corner)
+}
+
+#[tauri::command]
+pub async fn set_window_size_preset(app: AppHandle, preset: String) -> Result<(), String> {
+    let locale = locale_of(&app);
+    let parsed = WindowSizePreset::parse(&preset)
+        .ok_or_else(|| i18n::err_invalid_size_preset(locale).to_string())?;
+    run_on_main_sync(&app, move |handle| apply_window_size_preset(handle, parsed))?
 }
 
 #[tauri::command]
@@ -347,6 +377,20 @@ pub fn clear_history(app: AppHandle) -> AppStateSnapshot {
         emit_state(&app);
     }
     state.snapshot()
+}
+
+#[tauri::command]
+pub async fn check_for_updates(app: AppHandle) -> Result<UpdateCheckInfo, String> {
+    let locale = locale_of(&app);
+    tauri::async_runtime::spawn_blocking(move || updater::check_latest_release(locale))
+        .await
+        .map_err(|_| i18n::err_update_network(locale).to_string())?
+}
+
+#[tauri::command]
+pub fn open_release_page(app: AppHandle, url: Option<String>) -> Result<(), String> {
+    let locale = locale_of(&app);
+    updater::open_trusted_release_url(url.as_deref(), locale)
 }
 
 #[tauri::command]

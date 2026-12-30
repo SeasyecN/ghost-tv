@@ -27,6 +27,10 @@ const REGEX_TARGETS = [
     file: "src/adapters/runtime.ts",
     pattern: /(version:\s*")(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(")/,
   },
+  {
+    file: "src/shared/types.ts",
+    pattern: /(appVersion:\s*")(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(")/,
+  },
 ];
 
 function readJsonVersion(relPath) {

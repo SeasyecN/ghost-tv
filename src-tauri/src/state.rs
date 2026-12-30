@@ -6,7 +6,7 @@ use ghost_core::library::LibraryItem;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
@@ -22,6 +22,7 @@ pub(crate) const MAIN_THREAD_DISPATCH_TIMEOUT: Duration = Duration::from_millis(
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppStateSnapshot {
+    pub app_version: String,
     pub current_url: String,
     pub last_url: String,
     pub history: Vec<LibraryItem>,
@@ -213,12 +214,14 @@ pub(crate) struct AppState {
     pub(crate) handoff_auth: HandoffAuth,
     pub(crate) snapping: AtomicBool,
     pub(crate) geometry_seq: AtomicU64,
+    pub(crate) resource_filter_active: AtomicBool,
 }
 
 impl AppState {
     pub(crate) fn snapshot(&self) -> AppStateSnapshot {
         let rt = self.runtime.lock().expect("runtime lock");
         AppStateSnapshot {
+            app_version: env!("CARGO_PKG_VERSION").to_string(),
             current_url: rt.current_url.clone(),
             last_url: rt.config.last_url.clone(),
             history: rt.config.history.clone(),
@@ -265,9 +268,24 @@ impl AppState {
             .unwrap_or(Locale::ZhCn)
     }
 
+    pub(crate) fn sync_resource_filter_flag(&self, pure_mode: bool, memory_saver: bool) {
+        self.resource_filter_active
+            .store(pure_mode && memory_saver, Ordering::Relaxed);
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn is_resource_filter_active(&self) -> bool {
+        self.resource_filter_active.load(Ordering::Relaxed)
+    }
+
     pub(crate) fn save_config(&self) {
-        if let Ok(rt) = self.runtime.lock() {
-            let _ = rt.config.save_to_path(&rt.config_path);
+        let snapshot = self
+            .runtime
+            .lock()
+            .ok()
+            .map(|rt| (rt.config.clone(), rt.config_path.clone()));
+        if let Some((config, path)) = snapshot {
+            let _ = config.save_to_path(&path);
         }
     }
 }

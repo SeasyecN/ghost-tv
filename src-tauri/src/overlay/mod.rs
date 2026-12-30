@@ -99,18 +99,22 @@ impl OverlayEngine {
         thread::spawn(move || {
             let started_at = Instant::now();
             let mut topmost_guard = TopmostGuard::new();
+            let mut next_sleep = Duration::from_millis(33);
 
             while thread_running.load(Ordering::Relaxed) {
-                thread::sleep(Duration::from_millis(33));
+                thread::sleep(next_sleep);
+                next_sleep = Duration::from_millis(33);
 
-                let (snap, sampled_gen) = {
+                let (snap, sampled_gen, animator_settled) = {
                     let Ok(guard) = thread_shared.lock() else {
                         continue;
                     };
-                    (guard.control, guard.alpha_gen)
+                    let settled = guard.animator.is_settled(guard.control.opacity);
+                    (guard.control, guard.alpha_gen, settled)
                 };
                 if !snap.visible {
                     topmost_guard.reset();
+                    next_sleep = Duration::from_millis(200);
                     continue;
                 }
 
@@ -125,7 +129,13 @@ impl OverlayEngine {
                     native_handle_isize(handle),
                 );
 
-                let cursor_over = if snap.click_through && snap.cursor_dodge {
+                let dodge_active = snap.click_through && snap.cursor_dodge;
+                if !dodge_active && animator_settled && !should_check_topmost {
+                    next_sleep = Duration::from_millis(100);
+                    continue;
+                }
+
+                let cursor_over = if dodge_active {
                     is_cursor_over(handle, snap.dodge_padding_px)
                 } else {
                     false

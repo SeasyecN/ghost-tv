@@ -196,16 +196,10 @@ pub(crate) fn attach_stage_resource_filter(app: &AppHandle, core: &ICoreWebView2
         let Some(args) = args else {
             return Ok(());
         };
-        let (pure_mode, memory_saver) = {
-            let Some(state) = app_for_filter.try_state::<AppState>() else {
-                return Ok(());
-            };
-            let Ok(rt) = state.runtime.lock() else {
-                return Ok(());
-            };
-            (rt.config.pure_mode, rt.config.memory_saver)
+        let Some(state) = app_for_filter.try_state::<AppState>() else {
+            return Ok(());
         };
-        if !pure_mode || !memory_saver {
+        if !state.is_resource_filter_active() {
             return Ok(());
         }
 
@@ -233,9 +227,11 @@ pub(crate) fn attach_stage_resource_filter(app: &AppHandle, core: &ICoreWebView2
             page_url = wv.as_ref().and_then(read_source_url).unwrap_or_default();
         }
         if page_url.is_empty() {
-            page_url = app_for_filter
-                .try_state::<AppState>()
-                .and_then(|state| state.runtime.lock().ok().map(|rt| rt.current_url.clone()))
+            page_url = state
+                .runtime
+                .lock()
+                .ok()
+                .map(|rt| rt.current_url.clone())
                 .unwrap_or_default();
         }
         if page_url.is_empty() {
@@ -243,7 +239,7 @@ pub(crate) fn attach_stage_resource_filter(app: &AppHandle, core: &ICoreWebView2
         }
 
         let kind = map_resource_context(context);
-        if !should_block_resource(&page_url, &resource_url, kind, pure_mode, memory_saver) {
+        if !should_block_resource(&page_url, &resource_url, kind, true, true) {
             return Ok(());
         }
 
