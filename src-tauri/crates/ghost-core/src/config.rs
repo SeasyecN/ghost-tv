@@ -18,6 +18,18 @@ fn default_cycle_corner() -> String {
     "Ctrl+Alt+Shift+C".into()
 }
 
+fn default_volume_up() -> String {
+    "Ctrl+Alt+Shift+Equal".into()
+}
+
+fn default_volume_down() -> String {
+    "Ctrl+Alt+Shift+Minus".into()
+}
+
+fn default_cycle_speed() -> String {
+    "Ctrl+Alt+Shift+S".into()
+}
+
 fn default_true() -> bool {
     true
 }
@@ -57,6 +69,12 @@ pub struct HotkeyMap {
     pub play_clipboard: String,
     #[serde(default = "default_cycle_corner")]
     pub cycle_corner: String,
+    #[serde(default = "default_volume_up")]
+    pub volume_up: String,
+    #[serde(default = "default_volume_down")]
+    pub volume_down: String,
+    #[serde(default = "default_cycle_speed")]
+    pub cycle_speed: String,
 }
 
 impl Default for HotkeyMap {
@@ -74,6 +92,9 @@ impl Default for HotkeyMap {
             toggle_mute: "Ctrl+Alt+Shift+M".into(),
             play_clipboard: default_play_clipboard(),
             cycle_corner: default_cycle_corner(),
+            volume_up: default_volume_up(),
+            volume_down: default_volume_down(),
+            cycle_speed: default_cycle_speed(),
         }
     }
 }
@@ -92,6 +113,9 @@ impl HotkeyMap {
         self.toggle_mute = self.toggle_mute.trim().into();
         self.play_clipboard = self.play_clipboard.trim().into();
         self.cycle_corner = self.cycle_corner.trim().into();
+        self.volume_up = self.volume_up.trim().into();
+        self.volume_down = self.volume_down.trim().into();
+        self.cycle_speed = self.cycle_speed.trim().into();
         self
     }
 }
@@ -316,6 +340,9 @@ mod tests {
         assert_eq!(decoded.hotkeys.toggle_click_through, "Alt+Shift+G");
         assert_eq!(decoded.hotkeys.play_clipboard, "Ctrl+Alt+Shift+V");
         assert_eq!(decoded.hotkeys.cycle_corner, "Ctrl+Alt+Shift+C");
+        assert_eq!(decoded.hotkeys.volume_up, "Ctrl+Alt+Shift+Equal");
+        assert_eq!(decoded.hotkeys.volume_down, "Ctrl+Alt+Shift+Minus");
+        assert_eq!(decoded.hotkeys.cycle_speed, "Ctrl+Alt+Shift+S");
     }
 
     #[test]

@@ -6,3 +6,4 @@ pub mod library;
 pub mod resource_filter;
 pub mod session;
 pub mod topmost;
+pub mod updater;

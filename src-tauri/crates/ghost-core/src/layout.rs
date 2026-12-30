@@ -261,6 +261,94 @@ pub fn find_current_monitor_index(win: IntRect, monitors: &[IntRect]) -> Option<
     Some(nearest_idx)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowSizePreset {
+    /// 416×234 (16:9 stage) + 40px top bar = 416×274
+    Small,
+    /// 560×315 (16:9 stage) + 40px top bar = 560×355 (default)
+    Medium,
+    /// 720×405 (16:9 stage) + 40px top bar = 720×445
+    Large,
+    /// 960×540 (16:9 stage) + 40px top bar = 960×580
+    XLarge,
+}
+
+impl WindowSizePreset {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "small" | "mini" => Some(Self::Small),
+            "medium" | "default" => Some(Self::Medium),
+            "large" => Some(Self::Large),
+            "xlarge" | "cinema" => Some(Self::XLarge),
+            _ => None,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Small => "small",
+            Self::Medium => "medium",
+            Self::Large => "large",
+            Self::XLarge => "xlarge",
+        }
+    }
+
+    pub fn logical_size(self) -> (f64, f64) {
+        match self {
+            Self::Small => (416.0, 274.0),
+            Self::Medium => (560.0, 355.0),
+            Self::Large => (720.0, 445.0),
+            Self::XLarge => (960.0, 580.0),
+        }
+    }
+}
+
+/// Resizes `win` to `target_size` inside `monitor` while anchoring to whichever screen edge
+/// (left/right, top/bottom) the window is closer to so growing from a right/bottom corner expands
+/// inward instead of pushing off-screen.
+pub fn resize_window_in_monitor(
+    win: IntRect,
+    target_size: (i32, i32),
+    monitor: IntRect,
+    margin: i32,
+) -> IntRect {
+    let m = margin.max(0);
+    let mon_w = monitor.width.max(1);
+    let mon_h = monitor.height.max(1);
+    let new_w = target_size.0.max(1).min(mon_w);
+    let new_h = target_size.1.max(1).min(mon_h);
+
+    let (min_x, max_x) = corner_axis_anchors(monitor.x, mon_w, new_w, m);
+    let (min_y, max_y) = corner_axis_anchors(monitor.y, mon_h, new_h, m);
+
+    let win_cx2 = i128::from(win.x) * 2 + i128::from(win.width.max(0));
+    let mon_cx2 = i128::from(monitor.x) * 2 + i128::from(mon_w);
+    let raw_x = if win_cx2 >= mon_cx2 {
+        win.x
+            .saturating_add(win.width.max(0))
+            .saturating_sub(new_w)
+    } else {
+        win.x
+    };
+
+    let win_cy2 = i128::from(win.y) * 2 + i128::from(win.height.max(0));
+    let mon_cy2 = i128::from(monitor.y) * 2 + i128::from(mon_h);
+    let raw_y = if win_cy2 >= mon_cy2 {
+        win.y
+            .saturating_add(win.height.max(0))
+            .saturating_sub(new_h)
+    } else {
+        win.y
+    };
+
+    IntRect {
+        x: raw_x.clamp(min_x, max_x),
+        y: raw_y.clamp(min_y, max_y),
+        width: new_w,
+        height: new_h,
+    }
+}
+
 fn corner_axis_anchors(origin: i32, extent: i32, win_extent: i32, margin: i32) -> (i32, i32) {
     let fits_with_margin = i64::from(win_extent) + i64::from(margin) * 2 <= i64::from(extent);
     if fits_with_margin {
@@ -558,6 +646,95 @@ mod tests {
         assert_eq!(
             find_current_monitor_index(IntRect { x: 5000, y: 5000, width: 560, height: 355 }, &monitors),
             Some(1)
+        );
+    }
+
+    #[test]
+    fn parses_window_size_presets_and_anchors_resize_within_monitor() {
+        assert_eq!(WindowSizePreset::parse("small"), Some(WindowSizePreset::Small));
+        assert_eq!(WindowSizePreset::parse("MEDIUM"), Some(WindowSizePreset::Medium));
+        assert_eq!(WindowSizePreset::parse("large"), Some(WindowSizePreset::Large));
+        assert_eq!(WindowSizePreset::parse("xlarge"), Some(WindowSizePreset::XLarge));
+        assert_eq!(WindowSizePreset::parse("unknown"), None);
+        for preset in [
+            WindowSizePreset::Small,
+            WindowSizePreset::Medium,
+            WindowSizePreset::Large,
+            WindowSizePreset::XLarge,
+        ] {
+            assert_eq!(WindowSizePreset::parse(preset.id()), Some(preset));
+        }
+        assert_eq!(WindowSizePreset::Small.logical_size(), (416.0, 274.0));
+        assert_eq!(WindowSizePreset::Medium.logical_size(), (560.0, 355.0));
+        assert_eq!(WindowSizePreset::Large.logical_size(), (720.0, 445.0));
+        assert_eq!(WindowSizePreset::XLarge.logical_size(), (960.0, 580.0));
+
+        let monitor = IntRect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1040,
+        };
+        // Parked at bottom-right: growing expands inward (up & left) keeping right/bottom anchored
+        let bottom_right = IntRect {
+            x: 1352,
+            y: 677,
+            width: 560,
+            height: 355,
+        };
+        let grown = resize_window_in_monitor(bottom_right, (720, 445), monitor, 8);
+        assert_eq!(
+            grown,
+            IntRect {
+                x: 1192,
+                y: 587,
+                width: 720,
+                height: 445,
+            }
+        );
+
+        // Parked at top-left: growing keeps top-left anchored
+        let top_left = IntRect {
+            x: 8,
+            y: 8,
+            width: 416,
+            height: 274,
+        };
+        assert_eq!(
+            resize_window_in_monitor(top_left, (720, 445), monitor, 8),
+            IntRect {
+                x: 8,
+                y: 8,
+                width: 720,
+                height: 445,
+            }
+        );
+
+        // Oversized preset on a small secondary monitor clamps to monitor dimensions
+        let tiny_mon = IntRect {
+            x: -800,
+            y: 0,
+            width: 800,
+            height: 500,
+        };
+        assert_eq!(
+            resize_window_in_monitor(
+                IntRect {
+                    x: -600,
+                    y: 40,
+                    width: 416,
+                    height: 274,
+                },
+                (960, 580),
+                tiny_mon,
+                8
+            ),
+            IntRect {
+                x: -800,
+                y: 0,
+                width: 800,
+                height: 500,
+            }
         );
     }
 }

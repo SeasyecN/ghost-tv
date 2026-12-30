@@ -45,6 +45,14 @@ impl DodgeAnimator {
     pub fn invalidate_cache(&mut self) {
         self.last_sent_byte = None;
     }
+
+    /// Returns `true` when the animator has converged to `target_alpha` and already emitted
+    /// the corresponding quantized alpha byte.
+    pub fn is_settled(&self, target_alpha: f64) -> bool {
+        let target = target_alpha.clamp(0.0, 1.0);
+        let target_byte = (target * 255.0).round().clamp(1.0, 255.0) as u8;
+        (target - self.current_alpha).abs() < 0.004 && self.last_sent_byte == Some(target_byte)
+    }
 }
 
 pub fn point_in_padded_rect(
@@ -100,6 +108,10 @@ mod tests {
         assert_eq!(final_byte, 26); // round(0.10 * 255)
         // Once converged, no further redundant updates are emitted
         assert_eq!(anim.step(0.10, 0.30), None);
+        assert!(anim.is_settled(0.10));
+        assert!(!anim.is_settled(0.92));
+        anim.invalidate_cache();
+        assert!(!anim.is_settled(0.10));
     }
 
     #[test]
