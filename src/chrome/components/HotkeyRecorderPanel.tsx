@@ -20,11 +20,14 @@ const HOTKEY_FIELDS: readonly HotkeyField[] = [
   "playPause",
   "seekBackward",
   "seekForward",
+  "cycleSpeed",
+  "volumeUp",
+  "volumeDown",
+  "toggleMute",
   "opacityUp",
   "opacityDown",
   "togglePureMode",
   "toggleDanmaku",
-  "toggleMute",
 ];
 
 const SPECIAL_CODE_MAP: Record<string, string> = {

@@ -1,33 +1,99 @@
+import { useEffect, useState } from "react";
 import {
   CornerDownRight,
   FastForward,
+  Gauge,
   Ghost,
+  Maximize2,
   MessageSquare,
   Play,
   Rewind,
+  RotateCcw,
   Tv,
+  Volume1,
   Volume2,
+  VolumeX,
 } from "lucide-react";
 import { getMessages } from "../../shared/i18n";
 import {
   cycleCorner,
   setClickThrough,
   setDrawerOpen,
+  setWindowSizePreset,
   triggerStageAction,
   updateSettings,
 } from "../../shared/tauri";
-import type { AppStateSnapshot } from "../../shared/types";
+import type { AppStateSnapshot, WindowSizePresetId } from "../../shared/types";
 
 interface QuickControlsPanelProps {
   state: AppStateSnapshot;
   onStateChange: (snapshot: AppStateSnapshot) => void;
+  onNotice?: (message: string | null) => void;
+}
+
+const SIZE_PRESETS: ReadonlyArray<{
+  id: WindowSizePresetId;
+  dims: string;
+  width: number;
+}> = [
+  { id: "small", dims: "416×274", width: 416 },
+  { id: "medium", dims: "560×355", width: 560 },
+  { id: "large", dims: "720×445", width: 720 },
+  { id: "xlarge", dims: "960×580", width: 960 },
+];
+
+function matchActiveSizePreset(width: number): WindowSizePresetId | null {
+  for (const preset of SIZE_PRESETS) {
+    if (Math.abs(width - preset.width) <= 12) {
+      return preset.id;
+    }
+  }
+  return null;
 }
 
 export function QuickControlsPanel({
   state,
   onStateChange,
+  onNotice,
 }: QuickControlsPanelProps) {
   const t = getMessages(state.locale);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== "undefined" ? window.innerWidth : 560,
+  );
+
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  const activeSizePreset = matchActiveSizePreset(viewportWidth);
+
+  const sizeLabel = (id: WindowSizePresetId): string => {
+    switch (id) {
+      case "small":
+        return t.sizePresetSmall;
+      case "medium":
+        return t.sizePresetMedium;
+      case "large":
+        return t.sizePresetLarge;
+      case "xlarge":
+        return t.sizePresetXLarge;
+    }
+  };
+
+  function handleApplySize(preset: WindowSizePresetId) {
+    onNotice?.(null);
+    void setWindowSizePreset(preset).catch((err) => {
+      onNotice?.(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : t.resizeWindowFailed,
+      );
+    });
+  }
 
   return (
     <section className="panel quick-controls-panel">
@@ -69,8 +135,48 @@ export function QuickControlsPanel({
           title={`${t.quickBtnMute} (${state.hotkeys.toggleMute || t.disabledLabel})`}
           onClick={() => void triggerStageAction("toggleMute")}
         >
-          <Volume2 size={13} />
+          <VolumeX size={13} />
           <span>{t.quickBtnMute}</span>
+        </button>
+
+        <button
+          type="button"
+          className="quick-action-btn"
+          title={`${t.quickBtnVolDown} (${state.hotkeys.volumeDown || t.disabledLabel})`}
+          onClick={() => void triggerStageAction("volumeDown")}
+        >
+          <Volume1 size={13} />
+          <span>{t.quickBtnVolDown}</span>
+        </button>
+
+        <button
+          type="button"
+          className="quick-action-btn"
+          title={`${t.quickBtnVolUp} (${state.hotkeys.volumeUp || t.disabledLabel})`}
+          onClick={() => void triggerStageAction("volumeUp")}
+        >
+          <Volume2 size={13} />
+          <span>{t.quickBtnVolUp}</span>
+        </button>
+
+        <button
+          type="button"
+          className="quick-action-btn"
+          title={`${t.quickBtnSpeed} (${state.hotkeys.cycleSpeed || t.disabledLabel})`}
+          onClick={() => void triggerStageAction("cycleSpeed")}
+        >
+          <Gauge size={13} />
+          <span>{t.quickBtnSpeed}</span>
+        </button>
+
+        <button
+          type="button"
+          className="quick-action-btn"
+          title={t.quickBtnResetSpeed}
+          onClick={() => void triggerStageAction("resetSpeed")}
+        >
+          <RotateCcw size={13} />
+          <span>{t.quickBtnResetSpeed}</span>
         </button>
 
         <button
@@ -118,6 +224,27 @@ export function QuickControlsPanel({
           <Ghost size={13} />
           <span>{t.quickBtnLock}</span>
         </button>
+      </div>
+
+      <div className="size-preset-row">
+        <span className="size-preset-label">
+          <Maximize2 size={11} />
+          {t.sizePresetLabel}
+        </span>
+        <div className="size-preset-pills">
+          {SIZE_PRESETS.map((preset) => (
+            <button
+              type="button"
+              key={preset.id}
+              className={`adapter-pill size-preset-pill ${activeSizePreset === preset.id ? "active" : ""}`}
+              title={`${sizeLabel(preset.id)} (${preset.dims})`}
+              onClick={() => handleApplySize(preset.id)}
+            >
+              <span>{sizeLabel(preset.id)}</span>
+              <span className="size-dims">{preset.dims}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {state.pureMode && (

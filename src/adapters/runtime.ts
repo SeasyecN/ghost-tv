@@ -2,6 +2,12 @@ import {
   createCompactQualityController,
   syncMemorySaverImages,
 } from "./memorySaver";
+import {
+  clampPlaybackRate,
+  formatPlaybackRate,
+  nextPlaybackRate,
+  stepVolume,
+} from "./playbackControls";
 import { isAuthHost, isWatchPage, matchAdapter } from "./registry";
 import type { SiteAdapter } from "./types";
 
@@ -18,6 +24,8 @@ interface GhostTvBridge {
   resumeFromBoss: () => void;
   adjustVolume: (delta: number) => number | null;
   toggleMute: () => boolean | null;
+  cyclePlaybackRate: () => number | null;
+  setPlaybackRate: (rate: number) => number | null;
   toggleDanmaku: () => boolean;
   showToast: (message: string) => void;
   getState: () => {
@@ -28,6 +36,7 @@ interface GhostTvBridge {
     paused: boolean | null;
     muted: boolean | null;
     volume: number | null;
+    playbackRate: number | null;
   };
 }
 
@@ -208,10 +217,11 @@ function initGhostTvBridge(): void {
     document.documentElement?.setAttribute("data-ghosttv-pure", adapter.id);
   }
 
-  function syncMemorySaver(): void {
+  function syncMemorySaver(
+    adapter: SiteAdapter = getActiveAdapter(),
+    watch: boolean = isWatchPage(window.location.href, adapter),
+  ): void {
     try {
-      const adapter = getActiveAdapter();
-      const watch = isWatchPage(window.location.href, adapter);
       syncMemorySaverImages({
         enabled: memorySaverEnabled,
         pureMode: pureModeEnabled,
@@ -314,13 +324,17 @@ function initGhostTvBridge(): void {
       }
     };
     const onPeriodicCheck = () => {
+      if (document.hidden) {
+        return;
+      }
       onUrlMaybeChanged();
-      if (
-        memorySaverEnabled &&
-        pureModeEnabled &&
-        isWatchPage(lastUrl, getActiveAdapter())
-      ) {
-        syncMemorySaver();
+      if (!memorySaverEnabled || !pureModeEnabled) {
+        return;
+      }
+      const adapter = getActiveAdapter();
+      const watch = isWatchPage(lastUrl, adapter);
+      if (watch) {
+        syncMemorySaver(adapter, watch);
       }
     };
 
@@ -339,6 +353,11 @@ function initGhostTvBridge(): void {
     window.addEventListener("popstate", onUrlMaybeChanged);
     window.addEventListener("hashchange", onUrlMaybeChanged);
     window.addEventListener("yt-navigate-finish", onUrlMaybeChanged);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        onPeriodicCheck();
+      }
+    });
     window.setInterval(onPeriodicCheck, 800);
   }
 
@@ -475,7 +494,7 @@ function initGhostTvBridge(): void {
         showToast(pickText("未检测到视频", "No video detected"));
         return null;
       }
-      const next = Math.max(0, Math.min(1, video.volume + delta));
+      const next = stepVolume(video.volume, delta);
       video.volume = next;
       if (next > 0 && video.muted) {
         video.muted = false;
@@ -497,6 +516,42 @@ function initGhostTvBridge(): void {
           : pickText("已取消静音", "Unmuted"),
       );
       return video.muted;
+    },
+    cyclePlaybackRate() {
+      const video = findPrimaryVideo();
+      if (!video) {
+        showToast(pickText("未检测到视频", "No video detected"));
+        return null;
+      }
+      if (video.duration === Infinity) {
+        showToast(
+          pickText("直播暂不支持调倍速", "Speed unavailable on live streams"),
+        );
+        return null;
+      }
+      const next = nextPlaybackRate(video.playbackRate);
+      video.playbackRate = next;
+      const label = formatPlaybackRate(next);
+      showToast(pickText(`倍速 ${label}`, `Speed ${label}`));
+      return next;
+    },
+    setPlaybackRate(rate: number) {
+      const video = findPrimaryVideo();
+      if (!video) {
+        showToast(pickText("未检测到视频", "No video detected"));
+        return null;
+      }
+      if (video.duration === Infinity) {
+        showToast(
+          pickText("直播暂不支持调倍速", "Speed unavailable on live streams"),
+        );
+        return null;
+      }
+      const next = clampPlaybackRate(rate);
+      video.playbackRate = next;
+      const label = formatPlaybackRate(next);
+      showToast(pickText(`倍速 ${label}`, `Speed ${label}`));
+      return next;
     },
     toggleDanmaku() {
       const adapter = getActiveAdapter();
@@ -524,6 +579,7 @@ function initGhostTvBridge(): void {
         paused: video ? video.paused : null,
         muted: video ? video.muted : null,
         volume: video ? video.volume : null,
+        playbackRate: video ? video.playbackRate : null,
       };
     },
   };

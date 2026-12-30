@@ -3,6 +3,8 @@ import {
   Bookmark,
   Check,
   ClipboardPaste,
+  Download,
+  ExternalLink,
   FolderOpen,
   KeyRound,
   Puzzle,
@@ -12,11 +14,13 @@ import { buildOneClickBookmarklet } from "../../adapters/bookmarklet";
 import { SITE_ADAPTERS } from "../../adapters/registry";
 import { getMessages } from "../../shared/i18n";
 import {
+  checkForUpdates,
   fetchPairingInfo,
   formatClipboardError,
   formatExtensionInstallError,
   installBrowserExtension,
   navigateStage,
+  openReleasePage,
   playFromClipboard,
   quitApp,
   regeneratePairingToken,
@@ -25,6 +29,7 @@ import {
 import type {
   AppStateSnapshot,
   BrowserExtensionTarget,
+  UpdateCheckInfo,
 } from "../../shared/types";
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -70,6 +75,8 @@ export function CompanionPanel({
   const [extensionStatus, setExtensionStatus] = useState<string | null>(null);
   const [installingBrowser, setInstallingBrowser] =
     useState<BrowserExtensionTarget | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckInfo | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const pairingTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
@@ -186,6 +193,44 @@ export function CompanionPanel({
       if (mountedRef.current) {
         setInstallingBrowser(null);
       }
+    }
+  }
+
+  async function handleCheckUpdates() {
+    onNotice(null);
+    setCheckingUpdate(true);
+    try {
+      const info = await checkForUpdates();
+      if (mountedRef.current) {
+        setUpdateInfo(info);
+      }
+    } catch (err) {
+      onNotice(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : t.checkUpdatesFailed,
+      );
+    } finally {
+      if (mountedRef.current) {
+        setCheckingUpdate(false);
+      }
+    }
+  }
+
+  async function handleOpenRelease(url?: string) {
+    onNotice(null);
+    try {
+      await openReleasePage(url);
+    } catch (err) {
+      onNotice(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : t.openReleaseFailed,
+      );
     }
   }
 
@@ -328,6 +373,17 @@ export function CompanionPanel({
           <button
             type="button"
             className="secondary-btn"
+            disabled={checkingUpdate}
+            onClick={() => void handleCheckUpdates()}
+          >
+            <Download size={13} />
+            {checkingUpdate
+              ? t.checkingUpdatesBtn
+              : `${t.checkUpdatesBtn} (${t.currentVersionPrefix}${state.appVersion})`}
+          </button>
+          <button
+            type="button"
+            className="secondary-btn"
             onClick={() => void resetWindowPosition()}
           >
             {t.resetWindowBtn}
@@ -340,6 +396,36 @@ export function CompanionPanel({
             {t.quitGhostTvBtn}
           </button>
         </div>
+        {updateInfo && (
+          <div
+            className={`update-status-box ${updateInfo.hasUpdate ? "has-update" : ""}`}
+          >
+            <div className="update-status-header">
+              <span>
+                {updateInfo.hasUpdate
+                  ? `${t.updateAvailablePrefix}${updateInfo.latestVersion}`
+                  : `${t.updateUpToDatePrefix}${updateInfo.currentVersion}`}
+              </span>
+              {updateInfo.hasUpdate && (
+                <button
+                  type="button"
+                  className="primary-action-btn"
+                  onClick={() => void handleOpenRelease(updateInfo.releaseUrl)}
+                >
+                  <ExternalLink size={12} />
+                  {t.openReleasePageBtn}
+                </button>
+              )}
+            </div>
+            {updateInfo.hasUpdate && updateInfo.notes.length > 0 && (
+              <ul className="update-notes-list">
+                {updateInfo.notes.map((line, idx) => (
+                  <li key={`${idx}-${line.slice(0, 16)}`}>{line}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </section>
     </>
   );

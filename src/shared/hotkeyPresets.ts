@@ -15,6 +15,9 @@ export const NUMPAD_HOTKEYS: HotkeyMap = {
   togglePureMode: "Numpad8",
   toggleDanmaku: "Numpad2",
   toggleMute: "Numpad1",
+  volumeUp: "NumpadMultiply",
+  volumeDown: "NumpadDivide",
+  cycleSpeed: "Numpad3",
 };
 
 export const FUNCTION_HOTKEYS: HotkeyMap = {
@@ -30,6 +33,9 @@ export const FUNCTION_HOTKEYS: HotkeyMap = {
   togglePureMode: "F7",
   toggleDanmaku: "Alt+D",
   toggleMute: "F6",
+  volumeUp: "Alt+Equal",
+  volumeDown: "Alt+Minus",
+  cycleSpeed: "Alt+S",
 };
 
 export const HOTKEY_PRESETS: Record<HotkeyPresetId, HotkeyMap> = {
@@ -51,6 +57,9 @@ const ALL_FIELDS: readonly HotkeyField[] = [
   "togglePureMode",
   "toggleDanmaku",
   "toggleMute",
+  "volumeUp",
+  "volumeDown",
+  "cycleSpeed",
 ];
 
 function matchesHotkeyMap(a: HotkeyMap, b: HotkeyMap): boolean {

@@ -11,7 +11,7 @@ describe("hotkey presets", () => {
   it("defines distinct non-empty shortcuts within each preset", () => {
     for (const [id, map] of Object.entries(HOTKEY_PRESETS)) {
       const values = Object.values(map);
-      expect(values.length, `preset ${id} count`).toBe(12);
+      expect(values.length, `preset ${id} count`).toBe(15);
       for (const combo of values) {
         expect(combo.trim().length, `empty shortcut in ${id}`).toBeGreaterThan(
           0,

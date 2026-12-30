@@ -13,6 +13,9 @@ export interface HotkeyMap {
   togglePureMode: string;
   toggleDanmaku: string;
   toggleMute: string;
+  volumeUp: string;
+  volumeDown: string;
+  cycleSpeed: string;
 }
 
 export type HotkeyField = keyof HotkeyMap;
@@ -24,6 +27,7 @@ export interface LibraryItem {
 }
 
 export interface AppStateSnapshot {
+  appVersion: string;
   currentUrl: string;
   lastUrl: string;
   history: LibraryItem[];
@@ -55,6 +59,15 @@ export interface PairingInfo {
   portConflict: boolean;
 }
 
+export interface UpdateCheckInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  publishedAt: string | null;
+  notes: string[];
+}
+
 export interface MonitorInfo {
   index: number;
   label: string;
@@ -84,9 +97,15 @@ export type StageMediaAction =
   | "seekBack"
   | "seekForward"
   | "toggleMute"
+  | "volumeUp"
+  | "volumeDown"
+  | "cycleSpeed"
+  | "resetSpeed"
   | "toggleDanmaku"
   | "reload"
   | "back";
+
+export type WindowSizePresetId = "small" | "medium" | "large" | "xlarge";
 
 export type BrowserExtensionTarget = "edge" | "chrome" | "open_folder";
 
@@ -111,9 +130,13 @@ export const DEFAULT_HOTKEYS: HotkeyMap = {
   togglePureMode: "Ctrl+Alt+Shift+T",
   toggleDanmaku: "Ctrl+Alt+Shift+D",
   toggleMute: "Ctrl+Alt+Shift+M",
+  volumeUp: "Ctrl+Alt+Shift+Equal",
+  volumeDown: "Ctrl+Alt+Shift+Minus",
+  cycleSpeed: "Ctrl+Alt+Shift+S",
 };
 
 export const DEFAULT_APP_STATE: AppStateSnapshot = {
+  appVersion: "0.5.1",
   currentUrl: "ghosttv://home",
   lastUrl: "ghosttv://home",
   history: [],

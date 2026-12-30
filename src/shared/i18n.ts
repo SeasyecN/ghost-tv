@@ -33,12 +33,22 @@ export interface Messages {
   readonly quickBtnPlayPause: string;
   readonly quickBtnSeekBack: string;
   readonly quickBtnSeekForward: string;
+  readonly quickBtnVolDown: string;
+  readonly quickBtnVolUp: string;
   readonly quickBtnMute: string;
+  readonly quickBtnSpeed: string;
+  readonly quickBtnResetSpeed: string;
   readonly quickBtnDanmaku: string;
   readonly quickBtnCorner: string;
   readonly quickBtnBrowseMode: string;
   readonly quickBtnPureMode: string;
   readonly quickBtnLock: string;
+  readonly sizePresetLabel: string;
+  readonly sizePresetSmall: string;
+  readonly sizePresetMedium: string;
+  readonly sizePresetLarge: string;
+  readonly sizePresetXLarge: string;
+  readonly resizeWindowFailed: string;
   readonly quickBrowseLoginTip: string;
   readonly opacityDownBtn: string;
   readonly opacityUpBtn: string;
@@ -128,6 +138,9 @@ export interface Messages {
     readonly togglePureMode: string;
     readonly toggleDanmaku: string;
     readonly toggleMute: string;
+    readonly volumeUp: string;
+    readonly volumeDown: string;
+    readonly cycleSpeed: string;
   };
   readonly portConflictWarning: string;
   readonly companionHeading: string;
@@ -154,6 +167,14 @@ export interface Messages {
   readonly localHomePill: string;
   readonly resetWindowBtn: string;
   readonly quitGhostTvBtn: string;
+  readonly currentVersionPrefix: string;
+  readonly checkUpdatesBtn: string;
+  readonly checkingUpdatesBtn: string;
+  readonly updateUpToDatePrefix: string;
+  readonly updateAvailablePrefix: string;
+  readonly openReleasePageBtn: string;
+  readonly checkUpdatesFailed: string;
+  readonly openReleaseFailed: string;
   readonly historyTab: string;
   readonly favoritesTab: string;
   readonly confirmClearBtn: string;
@@ -244,12 +265,22 @@ const ZH_CN: Messages = {
   quickBtnPlayPause: "播放 / 暂停",
   quickBtnSeekBack: "快退 10 秒",
   quickBtnSeekForward: "快进 10 秒",
+  quickBtnVolDown: "音量 -10%",
+  quickBtnVolUp: "音量 +10%",
   quickBtnMute: "静音切换",
+  quickBtnSpeed: "倍速切换",
+  quickBtnResetSpeed: "重置 1x",
   quickBtnDanmaku: "弹幕开关",
   quickBtnCorner: "四角瞬移",
   quickBtnBrowseMode: "切浏览模式",
   quickBtnPureMode: "切纯净模式",
   quickBtnLock: "穿透锁定",
+  sizePresetLabel: "16:9 尺寸：",
+  sizePresetSmall: "迷你",
+  sizePresetMedium: "标准",
+  sizePresetLarge: "中大",
+  sizePresetXLarge: "宽屏",
+  resizeWindowFailed: "调整窗口尺寸失败，请稍后重试。",
   quickBrowseLoginTip:
     "直播显示标清或需要登录？点击「切浏览模式」即可显示网页登录按钮，登录一次后自动记住高画质。",
   opacityDownBtn: "-10%",
@@ -343,8 +374,11 @@ const ZH_CN: Messages = {
     opacityUp: "透明度 +10%",
     opacityDown: "透明度 -10%",
     togglePureMode: "纯净小电视模式",
-    toggleDanmaku: "B站弹幕开关",
+    toggleDanmaku: "弹幕开关",
     toggleMute: "静音切换",
+    volumeUp: "音量 +10%",
+    volumeDown: "音量 -10%",
+    cycleSpeed: "倍速循环（0.75x–2x）",
   },
   portConflictWarning:
     "本地直连端口 17892 已被其他程序占用，为保护登录态安全已停止直连接收 Cookie。关闭占用程序并重启 GhostTV 即可恢复；期间仍可使用剪贴板热键或 ghosttv:// 播放。",
@@ -373,6 +407,14 @@ const ZH_CN: Messages = {
   localHomePill: "本地视频 / 首页",
   resetWindowBtn: "重置窗口位置与尺寸",
   quitGhostTvBtn: "完全退出 GhostTV",
+  currentVersionPrefix: "当前版本 v",
+  checkUpdatesBtn: "检查更新",
+  checkingUpdatesBtn: "检查中...",
+  updateUpToDatePrefix: "已是最新版本 v",
+  updateAvailablePrefix: "发现新版本 v",
+  openReleasePageBtn: "前往 GitHub 下载",
+  checkUpdatesFailed: "检查更新失败，请检查网络后重试。",
+  openReleaseFailed: "打开下载页面失败，请手动访问 GitHub Releases。",
   historyTab: "最近观看",
   favoritesTab: "快捷收藏",
   confirmClearBtn: "再次点击确认清空",
@@ -464,12 +506,22 @@ const EN_US: Messages = {
   quickBtnPlayPause: "Play / Pause",
   quickBtnSeekBack: "-10s",
   quickBtnSeekForward: "+10s",
+  quickBtnVolDown: "Vol -10%",
+  quickBtnVolUp: "Vol +10%",
   quickBtnMute: "Mute",
+  quickBtnSpeed: "Speed",
+  quickBtnResetSpeed: "1x Speed",
   quickBtnDanmaku: "Danmaku",
   quickBtnCorner: "Next Corner",
   quickBtnBrowseMode: "Browse Mode",
   quickBtnPureMode: "Pure Mode",
   quickBtnLock: "Ghost Lock",
+  sizePresetLabel: "16:9 Size:",
+  sizePresetSmall: "Mini",
+  sizePresetMedium: "Standard",
+  sizePresetLarge: "Large",
+  sizePresetXLarge: "Cinema",
+  resizeWindowFailed: "Failed to resize window. Please try again.",
   quickBrowseLoginTip:
     "Stuck on SD quality or need to sign in? Switch to Browse Mode to reveal the site's login button — your session persists automatically.",
   opacityDownBtn: "-10%",
@@ -564,8 +616,11 @@ const EN_US: Messages = {
     opacityUp: "Opacity +10%",
     opacityDown: "Opacity -10%",
     togglePureMode: "Pure TV Mode",
-    toggleDanmaku: "Toggle Bilibili Danmaku",
+    toggleDanmaku: "Toggle Danmaku",
     toggleMute: "Toggle Mute",
+    volumeUp: "Volume +10%",
+    volumeDown: "Volume -10%",
+    cycleSpeed: "Cycle Playback Speed",
   },
   portConflictWarning:
     "Loopback port 17892 is in use by another app. Direct cookie sync is paused for safety; clipboard hotkey and ghosttv:// links still work.",
@@ -594,6 +649,14 @@ const EN_US: Messages = {
   localHomePill: "Local Video / Home",
   resetWindowBtn: "Reset Window Position & Size",
   quitGhostTvBtn: "Quit GhostTV",
+  currentVersionPrefix: "Version v",
+  checkUpdatesBtn: "Check for Updates",
+  checkingUpdatesBtn: "Checking...",
+  updateUpToDatePrefix: "Up to date: v",
+  updateAvailablePrefix: "Update available: v",
+  openReleasePageBtn: "Download on GitHub",
+  checkUpdatesFailed: "Failed to check for updates. Check your network and try again.",
+  openReleaseFailed: "Failed to open release page. Open GitHub Releases manually.",
   historyTab: "Recent",
   favoritesTab: "Favorites",
   confirmClearBtn: "Click again to clear",

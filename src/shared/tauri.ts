@@ -13,9 +13,12 @@ import {
   type PairingInfo,
   type SettingsPatch,
   type StageMediaAction,
+  type UpdateCheckInfo,
+  type WindowSizePresetId,
 } from "./types";
 
 const STATE_EVENT = "ghosttv://state";
+let previewState: AppStateSnapshot = { ...DEFAULT_APP_STATE };
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -23,18 +26,19 @@ export function isTauriRuntime(): boolean {
 
 export async function fetchAppState(): Promise<AppStateSnapshot> {
   if (!isTauriRuntime()) {
-    return DEFAULT_APP_STATE;
+    return { ...previewState };
   }
   return invoke<AppStateSnapshot>("get_state");
 }
 
 export async function navigateStage(url: string): Promise<AppStateSnapshot> {
   if (!isTauriRuntime()) {
-    return {
-      ...DEFAULT_APP_STATE,
+    previewState = {
+      ...previewState,
       currentUrl: url,
       isLocalStage: url === "ghosttv://home",
     };
+    return { ...previewState };
   }
   return invoke<AppStateSnapshot>("navigate_stage", { url });
 }
@@ -75,14 +79,20 @@ export async function setClickThrough(
   enabled: boolean,
 ): Promise<AppStateSnapshot> {
   if (!isTauriRuntime()) {
-    return { ...DEFAULT_APP_STATE, clickThrough: enabled };
+    previewState = {
+      ...previewState,
+      clickThrough: enabled,
+      drawerOpen: enabled ? false : previewState.drawerOpen,
+    };
+    return { ...previewState };
   }
   return invoke<AppStateSnapshot>("set_click_through", { enabled });
 }
 
 export async function setDrawerOpen(open: boolean): Promise<AppStateSnapshot> {
   if (!isTauriRuntime()) {
-    return { ...DEFAULT_APP_STATE, drawerOpen: open };
+    previewState = { ...previewState, drawerOpen: open };
+    return { ...previewState };
   }
   return invoke<AppStateSnapshot>("set_drawer_open", { open });
 }
@@ -91,7 +101,8 @@ export async function updateSettings(
   patch: SettingsPatch,
 ): Promise<AppStateSnapshot> {
   if (!isTauriRuntime()) {
-    return { ...DEFAULT_APP_STATE, ...patch };
+    previewState = { ...previewState, ...patch };
+    return { ...previewState };
   }
   return invoke<AppStateSnapshot>("update_settings", { patch });
 }
@@ -100,7 +111,8 @@ export async function setAutostart(
   enabled: boolean,
 ): Promise<AppStateSnapshot> {
   if (!isTauriRuntime()) {
-    return { ...DEFAULT_APP_STATE, autostart: enabled };
+    previewState = { ...previewState, autostart: enabled };
+    return { ...previewState };
   }
   return invoke<AppStateSnapshot>("set_autostart", { enabled });
 }
@@ -109,14 +121,20 @@ export async function updateHotkeys(
   hotkeys: HotkeyMap,
 ): Promise<AppStateSnapshot> {
   if (!isTauriRuntime()) {
-    return { ...DEFAULT_APP_STATE, hotkeys, hotkeyWarnings: [] };
+    previewState = { ...previewState, hotkeys, hotkeyWarnings: [] };
+    return { ...previewState };
   }
   return invoke<AppStateSnapshot>("update_hotkeys", { hotkeys });
 }
 
 export async function resetHotkeys(): Promise<AppStateSnapshot> {
   if (!isTauriRuntime()) {
-    return { ...DEFAULT_APP_STATE, hotkeys: { ...DEFAULT_HOTKEYS } };
+    previewState = {
+      ...previewState,
+      hotkeys: { ...DEFAULT_HOTKEYS },
+      hotkeyWarnings: [],
+    };
+    return { ...previewState };
   }
   return invoke<AppStateSnapshot>("reset_hotkeys");
 }
@@ -234,6 +252,36 @@ export async function cycleCorner(): Promise<void> {
     return;
   }
   await invoke("cycle_corner");
+}
+
+export async function setWindowSizePreset(
+  preset: WindowSizePresetId,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await invoke("set_window_size_preset", { preset });
+}
+
+export async function checkForUpdates(): Promise<UpdateCheckInfo> {
+  if (!isTauriRuntime()) {
+    return {
+      currentVersion: previewState.appVersion,
+      latestVersion: previewState.appVersion,
+      hasUpdate: false,
+      releaseUrl: "https://github.com/SeasyecN/ghost-tv/releases/latest",
+      publishedAt: null,
+      notes: [],
+    };
+  }
+  return invoke<UpdateCheckInfo>("check_for_updates");
+}
+
+export async function openReleasePage(url?: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await invoke("open_release_page", { url: url ?? null });
 }
 
 export async function fetchMonitors(): Promise<MonitorInfo[]> {
