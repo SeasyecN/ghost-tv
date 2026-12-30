@@ -2,6 +2,15 @@
 
 All notable changes to **GhostTV** are documented in this file.
 
+## v0.6.0 (2026-12-30)
+
+### 亮点摘要 / Highlights
+- **音视频快捷键与 `16:9` 窗口尺寸预设**：新增 3 组向后兼容的全局热键——音量 `+10%`（`Ctrl+Alt+Shift+Equal`）、音量 `-10%`（`Ctrl+Alt+Shift+Minus`）与倍速循环 `0.75x–2x`（`Ctrl+Alt+Shift+S`，直播流自动跳过并给出 OSD 提示），单手小键盘（`NumpadMultiply` / `NumpadDivide` / `Numpad3`）与 F 键方案（`Alt+Equal` / `Alt+Minus` / `Alt+S`）同步支持；`ghost-core::layout` 新增 `WindowSizePreset`（迷你 `416×274` / 标准 `560×355` / 中大 `720×445` / 宽屏 `960×580`）与贴边锚定缩放 `resize_window_in_monitor`（向屏内展开、不越出工作区边界）；控制中心快捷遥控升级为对称 12 键网格（含「重置 1x」）并高亮当前对应的 `16:9` 尺寸档位。
+- **零依赖应用内手动检查更新**：新增纯逻辑模块 `ghost-core::updater`（SemVer 2.0.0 比较、GitHub Release 摘要解析与严格官方链接白名单 `https://github.com/SeasyecN/ghost-tv/releases/`）与 Windows 原生 WinHTTP 实现（`winhttp.dll` 零额外 crate，自动遵循系统代理，5s/8s 超时与 256 KB 响应上限）；仅在用户手动点击「检查更新」时触发，绝不后台静默联网或自动下载/执行安装包，发现新版本后一键经系统默认浏览器打开官方 Releases 页面。
+- **全流程样式、布局、交互与性能深度优化**：顶栏地址栏非编辑态精简展示域名路径（聚焦保留完整 URL 并支持 `Esc` 精准退出编辑）；控制中心双栏断点优化至 `≥720px` 避免 `560px` 标准窗热键标签挤压换行、`≤480px` 尺寸预设自动 `2×2` 对称排布，首页「更多站点」单行对齐；新增可关闭错误横幅、本地播放器倍速同步、全组件 `:focus-visible` 焦点环、`role="switch"` ARIA 语义及滑块 `45ms` 节流；后端实现 `WebResourceRequested` `AtomicBool` 无锁快路径、配置写盘移出 `AppState.runtime` 互斥锁、悬浮轮询自适应降频（隐身 `200ms` / 交互空闲 `100ms` / 穿透躲避满帧 `33ms`）以及 `document.hidden` 隐藏态暂停注入脚本轮询。
+- **CI / Release 流水线升级至 Node 24**：将 `.github/workflows/ci.yml` 与 `release.yml` 升级至支持 Node 24 运行时的 GitHub Actions 主版本标签（`actions/checkout@v7`、`actions/setup-node@v7`、`actions/upload-artifact@v7`、`pnpm/action-setup@v6`、`softprops/action-gh-release@v3`）。
+- **Audio/Speed Controls, 16:9 Size Presets, Zero-Dependency Manual Updater & Full-Flow Polish**: Added 3 backward-compatible volume/speed hotkeys (`volumeUp`/`volumeDown`/`cycleSpeed`, with live-stream guards and updated Numpad/F-Key presets), 4 `16:9` monitor-anchored window presets (`Small`/`Medium`/`Large`/`XLarge`) with active-preset highlighting, and a balanced 12-button Quick Controls grid including `1x Speed`; added an opt-in WinHTTP manual update checker (`ghost-core::updater` + `src-tauri/src/updater.rs`) with strict GitHub Releases URL allowlisting and zero auto-download/background network calls; polished responsive TopBar/drawer/home layouts, compact unfocused omnibox display, keyboard focus rings, ARIA switches, and slider throttling; eliminated mutex contention on `WebResourceRequested` and config disk writes, added adaptive idle polling in `OverlayEngine`, paused hidden stage DOM checks, and upgraded CI/Release workflows to Node 24 Actions.
+
 ## v0.5.1 (2026-12-27)
 
 ### 亮点摘要 / Highlights

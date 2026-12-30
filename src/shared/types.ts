@@ -136,7 +136,7 @@ export const DEFAULT_HOTKEYS: HotkeyMap = {
 };
 
 export const DEFAULT_APP_STATE: AppStateSnapshot = {
-  appVersion: "0.5.1",
+  appVersion: "0.6.0",
   currentUrl: "ghosttv://home",
   lastUrl: "ghosttv://home",
   history: [],
