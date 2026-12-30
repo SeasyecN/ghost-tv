@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type WheelEvent } from "react";
+import { useState, type FormEvent, type KeyboardEvent, type WheelEvent } from "react";
 import {
   ArrowLeft,
   EyeOff,
@@ -30,6 +30,22 @@ import type { AppStateSnapshot } from "../../shared/types";
 
 export type DrawerTab = "settings" | "guide";
 
+export function formatCompactDisplayUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed === "ghosttv://home") {
+    return "";
+  }
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.replace(/^www\./i, "");
+    const port = parsed.port ? `:${parsed.port}` : "";
+    const path = parsed.pathname === "/" ? "" : parsed.pathname;
+    return `${host}${port}${path}${parsed.search}${parsed.hash}`;
+  } catch {
+    return trimmed.replace(/^https?:\/\/(?:www\.)?/i, "");
+  }
+}
+
 interface TopBarProps {
   state: AppStateSnapshot;
   drawerTab: DrawerTab;
@@ -53,7 +69,7 @@ export function TopBar({
     ? urlInput
     : state.isLocalStage
       ? ""
-      : state.currentUrl;
+      : formatCompactDisplayUrl(state.currentUrl);
 
   const activeAdapter = matchAdapter(state.currentUrl);
   const currentFavorited =
@@ -136,11 +152,20 @@ export function TopBar({
         <input
           className="omnibox-input"
           value={displayedUrl}
+          title={state.isLocalStage ? t.omniboxPlaceholder : state.currentUrl}
           placeholder={t.omniboxPlaceholder}
           onFocus={(e) => {
             setEditingUrl(true);
             setUrlInput(state.isLocalStage ? "" : state.currentUrl);
             e.currentTarget.select();
+          }}
+          onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              setEditingUrl(false);
+              e.currentTarget.blur();
+            }
           }}
           onBlur={() => setEditingUrl(false)}
           onChange={(e) => setUrlInput(e.target.value)}

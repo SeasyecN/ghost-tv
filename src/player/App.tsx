@@ -16,6 +16,10 @@ import {
   Puzzle,
   Upload,
 } from "lucide-react";
+import {
+  formatPlaybackRate,
+  nextPlaybackRate,
+} from "../adapters/playbackControls";
 import { SITE_ADAPTERS, resolveNavigationInput } from "../adapters/registry";
 import { getMessages } from "../shared/i18n";
 import { LibraryPanel } from "../shared/LibraryPanel";
@@ -199,9 +203,7 @@ export function PlayerApp() {
   }
 
   function cycleSpeed() {
-    const speeds = [1, 1.25, 1.5, 2, 0.75];
-    const idx = speeds.indexOf(playbackRate);
-    const next = speeds[(idx + 1) % speeds.length];
+    const next = nextPlaybackRate(playbackRate);
     setPlaybackRate(next);
     if (videoRef.current) {
       videoRef.current.playbackRate = next;
@@ -223,6 +225,7 @@ export function PlayerApp() {
           controls
           autoPlay
           onLoadedMetadata={handleLocalLoadedMetadata}
+          onRateChange={(e) => setPlaybackRate(e.currentTarget.playbackRate)}
           onTimeUpdate={() => persistLocalProgress(false)}
           onPause={() => persistLocalProgress(true)}
           onEnded={() => persistLocalProgress(true)}
@@ -244,7 +247,7 @@ export function PlayerApp() {
               {resumeHint ? `${localMedia.name} · ${resumeHint}` : localMedia.name}
             </span>
             <button type="button" className="local-btn" onClick={cycleSpeed}>
-              {playbackRate}x
+              {formatPlaybackRate(playbackRate)}
             </button>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, X } from "lucide-react";
 import { getMessages } from "../shared/i18n";
 import {
   fetchAppState,
@@ -34,8 +34,12 @@ export function ChromeApp() {
   );
   const t = getMessages(state.locale);
 
+  const activeRecordingField = state.drawerOpen ? recordingField : null;
+
   function handleOpenDrawerTab(tab: DrawerTab) {
+    setNotice(null);
     if (state.drawerOpen && drawerTab === tab) {
+      setRecordingField(null);
       void setDrawerOpen(false).then(setState);
       return;
     }
@@ -56,6 +60,9 @@ export function ChromeApp() {
     const unlistenPromise = subscribeAppState((snapshot) => {
       if (active) {
         setState(snapshot);
+        if (!snapshot.drawerOpen) {
+          setRecordingField(null);
+        }
       }
     });
 
@@ -67,7 +74,7 @@ export function ChromeApp() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (recordingField !== null) {
+      if (activeRecordingField !== null) {
         event.preventDefault();
         event.stopPropagation();
         if (event.key === "Escape") {
@@ -82,7 +89,7 @@ export function ChromeApp() {
         if (!combo) {
           return;
         }
-        const targetField = recordingField;
+        const targetField = activeRecordingField;
         setRecordingField(null);
         setNotice(null);
         void updateHotkeys({
@@ -99,7 +106,7 @@ export function ChromeApp() {
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [recordingField, state.drawerOpen, state.hotkeys, t]);
+  }, [activeRecordingField, state.drawerOpen, state.hotkeys, t]);
 
   return (
     <div className="chrome-shell">
@@ -111,7 +118,19 @@ export function ChromeApp() {
         onNotice={setNotice}
       />
 
-      {notice && <div className="error-banner">{notice}</div>}
+      {notice && (
+        <div className="error-banner" role="alert">
+          <span className="error-banner-text">{notice}</span>
+          <button
+            type="button"
+            className="error-banner-close"
+            aria-label={t.closeDrawer}
+            onClick={() => setNotice(null)}
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
 
       {state.drawerOpen && (
         <main className="drawer">
@@ -161,7 +180,11 @@ export function ChromeApp() {
             />
           ) : (
             <>
-              <QuickControlsPanel state={state} onStateChange={setState} />
+              <QuickControlsPanel
+                state={state}
+                onStateChange={setState}
+                onNotice={setNotice}
+              />
 
               <div className="drawer-grid">
                 <OverlaySettingsPanel
@@ -173,7 +196,7 @@ export function ChromeApp() {
                   locale={state.locale}
                   hotkeys={state.hotkeys}
                   hotkeyWarnings={state.hotkeyWarnings}
-                  recordingField={recordingField}
+                  recordingField={activeRecordingField}
                   onRecordingFieldChange={setRecordingField}
                   onStateChange={setState}
                   onNotice={setNotice}

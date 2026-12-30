@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { getMessages, type AppLocale } from "../../shared/i18n";
 import {
@@ -27,7 +27,83 @@ export function OverlaySettingsPanel({
 }: OverlaySettingsPanelProps) {
   const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
   const [movingMonitor, setMovingMonitor] = useState<number | null>(null);
+  const [draftOpacity, setDraftOpacity] = useState<number | null>(null);
+  const [draftDodgeOpacity, setDraftDodgeOpacity] = useState<number | null>(
+    null,
+  );
+  const opacityTimerRef = useRef<number | null>(null);
+  const dodgeTimerRef = useRef<number | null>(null);
+  const pendingOpacityRef = useRef<number | null>(null);
+  const pendingDodgeRef = useRef<number | null>(null);
   const t = getMessages(state.locale);
+
+  useEffect(() => {
+    return () => {
+      if (opacityTimerRef.current !== null) {
+        window.clearTimeout(opacityTimerRef.current);
+      }
+      if (dodgeTimerRef.current !== null) {
+        window.clearTimeout(dodgeTimerRef.current);
+      }
+    };
+  }, []);
+
+  function flushOpacity(immediate?: number) {
+    if (opacityTimerRef.current !== null) {
+      window.clearTimeout(opacityTimerRef.current);
+      opacityTimerRef.current = null;
+    }
+    const target = immediate ?? pendingOpacityRef.current;
+    pendingOpacityRef.current = null;
+    if (target !== null) {
+      void updateSettings({ opacity: target }).then(onStateChange);
+    }
+  }
+
+  function scheduleOpacity(next: number) {
+    setDraftOpacity(next);
+    pendingOpacityRef.current = next;
+    if (opacityTimerRef.current === null) {
+      opacityTimerRef.current = window.setTimeout(() => {
+        opacityTimerRef.current = null;
+        const val = pendingOpacityRef.current;
+        pendingOpacityRef.current = null;
+        if (val !== null) {
+          void updateSettings({ opacity: val }).then(onStateChange);
+        }
+      }, 45);
+    }
+  }
+
+  function flushDodgeOpacity(immediate?: number) {
+    if (dodgeTimerRef.current !== null) {
+      window.clearTimeout(dodgeTimerRef.current);
+      dodgeTimerRef.current = null;
+    }
+    const target = immediate ?? pendingDodgeRef.current;
+    pendingDodgeRef.current = null;
+    if (target !== null) {
+      void updateSettings({ dodgeOpacity: target }).then(onStateChange);
+    }
+  }
+
+  function scheduleDodgeOpacity(next: number) {
+    setDraftDodgeOpacity(next);
+    pendingDodgeRef.current = next;
+    if (dodgeTimerRef.current === null) {
+      dodgeTimerRef.current = window.setTimeout(() => {
+        dodgeTimerRef.current = null;
+        const val = pendingDodgeRef.current;
+        pendingDodgeRef.current = null;
+        if (val !== null) {
+          void updateSettings({ dodgeOpacity: val }).then(onStateChange);
+        }
+      }, 45);
+    }
+  }
+
+  const displayedOpacity = draftOpacity ?? state.opacity;
+  const displayedDodgeOpacity = draftDodgeOpacity ?? state.dodgeOpacity;
 
   useEffect(() => {
     let active = true;
@@ -111,31 +187,30 @@ export function OverlaySettingsPanel({
             <button
               type="button"
               className="stepper-btn"
-              onClick={() =>
-                void updateSettings({
-                  opacity: Math.max(
+              onClick={() => {
+                setDraftOpacity(null);
+                flushOpacity(
+                  Math.max(
                     0.2,
                     Math.round((state.opacity - 0.1) * 100) / 100,
                   ),
-                }).then(onStateChange)
-              }
+                );
+              }}
             >
               {t.opacityDownBtn}
             </button>
             <span className="slider-val">
-              {Math.round(state.opacity * 100)}%
+              {Math.round(displayedOpacity * 100)}%
             </span>
             <button
               type="button"
               className="stepper-btn"
-              onClick={() =>
-                void updateSettings({
-                  opacity: Math.min(
-                    1,
-                    Math.round((state.opacity + 0.1) * 100) / 100,
-                  ),
-                }).then(onStateChange)
-              }
+              onClick={() => {
+                setDraftOpacity(null);
+                flushOpacity(
+                  Math.min(1, Math.round((state.opacity + 0.1) * 100) / 100),
+                );
+              }}
             >
               {t.opacityUpBtn}
             </button>
@@ -146,12 +221,16 @@ export function OverlaySettingsPanel({
           min={20}
           max={100}
           step={1}
-          value={Math.round(state.opacity * 100)}
-          onChange={(e) =>
-            void updateSettings({
-              opacity: Number(e.target.value) / 100,
-            }).then(onStateChange)
-          }
+          value={Math.round(displayedOpacity * 100)}
+          onChange={(e) => scheduleOpacity(Number(e.target.value) / 100)}
+          onPointerUp={() => {
+            flushOpacity();
+            setDraftOpacity(null);
+          }}
+          onBlur={() => {
+            flushOpacity();
+            setDraftOpacity(null);
+          }}
         />
       </div>
 
@@ -162,6 +241,8 @@ export function OverlaySettingsPanel({
         </div>
         <button
           type="button"
+          role="switch"
+          aria-checked={state.cursorDodge}
           aria-label={t.cursorDodgeAria}
           className={`switch ${state.cursorDodge ? "on" : ""}`}
           onClick={() =>
@@ -176,7 +257,7 @@ export function OverlaySettingsPanel({
         <div className="slider-top">
           <span>{t.dodgeOpacityLabel}</span>
           <span className="slider-val">
-            {Math.round(state.dodgeOpacity * 100)}%
+            {Math.round(displayedDodgeOpacity * 100)}%
           </span>
         </div>
         <input
@@ -184,12 +265,16 @@ export function OverlaySettingsPanel({
           min={4}
           max={50}
           step={1}
-          value={Math.round(state.dodgeOpacity * 100)}
-          onChange={(e) =>
-            void updateSettings({
-              dodgeOpacity: Number(e.target.value) / 100,
-            }).then(onStateChange)
-          }
+          value={Math.round(displayedDodgeOpacity * 100)}
+          onChange={(e) => scheduleDodgeOpacity(Number(e.target.value) / 100)}
+          onPointerUp={() => {
+            flushDodgeOpacity();
+            setDraftDodgeOpacity(null);
+          }}
+          onBlur={() => {
+            flushDodgeOpacity();
+            setDraftDodgeOpacity(null);
+          }}
         />
       </div>
 
@@ -200,6 +285,8 @@ export function OverlaySettingsPanel({
         </div>
         <button
           type="button"
+          role="switch"
+          aria-checked={state.restoreGameFocus}
           aria-label={t.restoreFocusAria}
           className={`switch ${state.restoreGameFocus ? "on" : ""}`}
           onClick={() =>
@@ -217,6 +304,8 @@ export function OverlaySettingsPanel({
         </div>
         <button
           type="button"
+          role="switch"
+          aria-checked={state.pureMode}
           aria-label={t.pureModeAria}
           className={`switch ${state.pureMode ? "on" : ""}`}
           onClick={() =>
@@ -234,6 +323,8 @@ export function OverlaySettingsPanel({
         </div>
         <button
           type="button"
+          role="switch"
+          aria-checked={state.memorySaver}
           aria-label={t.memorySaverAria}
           className={`switch ${state.memorySaver ? "on" : ""}`}
           onClick={() =>
@@ -251,6 +342,8 @@ export function OverlaySettingsPanel({
         </div>
         <button
           type="button"
+          role="switch"
+          aria-checked={state.edgeSnap}
           aria-label={t.edgeSnapAria}
           className={`switch ${state.edgeSnap ? "on" : ""}`}
           onClick={() =>
@@ -268,6 +361,8 @@ export function OverlaySettingsPanel({
         </div>
         <button
           type="button"
+          role="switch"
+          aria-checked={state.minimizeToTray}
           aria-label={t.minimizeToTrayAria}
           className={`switch ${state.minimizeToTray ? "on" : ""}`}
           onClick={() =>
@@ -285,6 +380,8 @@ export function OverlaySettingsPanel({
         </div>
         <button
           type="button"
+          role="switch"
+          aria-checked={state.bossPauseMedia}
           aria-label={t.bossPauseAria}
           className={`switch ${state.bossPauseMedia ? "on" : ""}`}
           onClick={() =>
@@ -302,6 +399,8 @@ export function OverlaySettingsPanel({
         </div>
         <button
           type="button"
+          role="switch"
+          aria-checked={state.autostart}
           aria-label={t.autostartAria}
           className={`switch ${state.autostart ? "on" : ""}`}
           onClick={() => {
@@ -328,6 +427,8 @@ export function OverlaySettingsPanel({
         </div>
         <button
           type="button"
+          role="switch"
+          aria-checked={state.rememberClickThrough}
           aria-label={t.rememberLockAria}
           className={`switch ${state.rememberClickThrough ? "on" : ""}`}
           onClick={() =>
