@@ -44,9 +44,9 @@ A bilingual **Quick Guide** is also built right into GhostTV (click **Quick Guid
 - **Native Playback & Native Danmaku**: Runs an isolated system WebView2 with persistent cookies — preserving HD playback and real Bilibili/Douyu/Huya danmaku (no broken `<iframe>`).
 - **One-Key Ghost Click-Through & FPS/3D Cursor Auto-Dodge**: Collapses the control bar to `0px` and fades out smoothly whenever your mouse nears the window. Automatically pauses dodge in FPS/3D games with a hidden or center-confined cursor; unlocking reveals the cursor and re-locking restores focus straight back to your game without Alt-Tabbing.
 - **9 Modular Site Adapters**: Built-in adapters for **Bilibili, YouTube, Twitch, Douyu, Huya, Douyin Web, Kick, Plex, and self-hosted Jellyfin** plus a Generic fallback ([src/adapters/](./src/adapters/)) keep watch pages edge-to-edge (preserving native player quality/danmaku bars) while leaving home/search pages intact.
-- **In-App Quick Guide, Mouse Remote Controls & One-Handed Presets**: Built-in 4-step guide on both the home screen and top bar, full mouse quick-control grid in Control Center, and one-click **Safe Default / Numpad / F-Keys** hotkey presets alongside single-key recording (`F1–F24`, Numpad/`NumpadEnter`, media keys) and per-key conflict highlighting.
+- **In-App Quick Guide, Mouse Remote Controls, 16:9 Size Presets & One-Handed Presets**: Built-in 4-step guide on both the home screen and top bar, full mouse quick-control grid in Control Center (playback, volume ±10%, web/local speed 0.75x–2x, corner cycling, opacity steppers, and 4 smart-anchored 16:9 size presets), and 15-key one-click **Safe Default / Numpad / F-Keys** hotkey presets alongside single-key recording (`F1–F24`, Numpad/`NumpadEnter`, media keys) and per-key conflict highlighting.
 - **Watch History, Favorites & Local Video Resume**: Shared Library panel across Home and Control Center (star toggle, pinning, deduplication of tracking query params, automatic page title capture) plus drag-and-drop local `.mp4` / `.webm` / `.mkv` playback with up to 30 automatic resume points and playback speed cycling.
-- **Multi-Monitor, Autostart & Live Bilingual UI (`zh-CN` / `en-US`)**: One-click display switcher in Settings and dynamic tray (**Move to Next Display**), per-user Windows startup (`HKCU\...\Run`, no admin needed), opt-in remember click-through lock on restart, and live `中文 / English` switching across UI, tray, OSD toasts, display labels, and errors.
+- **Multi-Monitor, Autostart, Live Bilingual UI & Manual Update Checker**: One-click display switcher in Settings and dynamic tray (**Move to Next Display**), per-user Windows startup (`HKCU\...\Run`, no admin needed), opt-in remember click-through lock on restart, live `中文 / English` switching, and a zero-dependency opt-in **Check for Updates** button in Control Center (queries official GitHub Releases via WinHTTP on click, displays release highlights, and validates the release URL before opening it in your browser — zero background telemetry or auto-executed binaries).
 
 ---
 
@@ -77,10 +77,12 @@ Switch between 3 presets with one click inside **Control Center → Global Hotke
 | Play Video Link from Clipboard | `Ctrl + Alt + Shift + V` | `Numpad9` | `Ctrl + Alt + V` |
 | Play / Pause | `Ctrl + Alt + Shift + P` | `Numpad5` | `MediaPlayPause` |
 | Seek Backward / Forward (±10s) | `Ctrl + Alt + Shift + Left` / `Right` | `Numpad4` / `Numpad6` | `Alt + Left` / `Alt + Right` |
+| Cycle Playback Speed (0.75x–2x) | `Ctrl + Alt + Shift + S` | `Numpad3` | `Alt + S` |
+| Volume Up / Down (±10%) | `Ctrl + Alt + Shift + =` / `-` | `Numpad*` / `Numpad/` | `Alt + =` / `Alt + -` |
+| Mute / Unmute | `Ctrl + Alt + Shift + M` | `Numpad1` | `F6` |
 | Opacity Up / Down (±10%) | `Ctrl + Alt + Shift + Up` / `Down` | `NumpadAdd` / `NumpadSubtract` | `Alt + Up` / `Alt + Down` |
 | Toggle Pure / Browse Mode | `Ctrl + Alt + Shift + T` | `Numpad8` | `F7` |
 | Toggle Danmaku (Bilibili/Douyu/Huya) | `Ctrl + Alt + Shift + D` | `Numpad2` | `Alt + D` |
-| Mute / Unmute | `Ctrl + Alt + Shift + M` | `Numpad1` | `F6` |
 
 ---
 
