@@ -44,8 +44,9 @@
 - **原生网页播放 & 完整弹幕体验**：直接运行系统 WebView2 并持久化登录态，完整保留高画质、登录记录与 B站/斗鱼/虎牙原生弹幕，告别阉割版 `<iframe>`。
 - **一键幽灵穿透 & 光标靠近自动躲避**：开启穿透后顶栏折叠为 `0px`，鼠标移近小电视画面丝滑虚化、移开自动恢复。针对 FPS / 3D 锁视角游戏自动识别隐藏光标与中心锁定并暂停躲避；解锁穿透自动唤出鼠标，重锁后免 Alt-Tab 归还游戏焦点。
 - **9 大模块化站点适配器**：内置 **B站 / YouTube / Twitch / 斗鱼 / 虎牙 / 抖音网页版 / Kick / Plex / 自建 Jellyfin** + Generic 兜底（[src/adapters/](./src/adapters/)），进入观看页自动铺满播放器并保留原生画质/弹幕控制栏，切回首页或搜索页自动恢复浏览布局。
-- **应用内引导、鼠标快捷遥控、16:9 尺寸预设与单手热键预设**：首页与顶栏内置 30 秒新手教程，控制中心内置完整鼠标遥控面板（含播放、音量 ±10%、网页倍速 0.75x–2x、四角瞬移、透明度步进与 4 档 16:9 智能靠边尺寸预设），全局热键支持 **默认防冲突 / 单手小键盘 / 单手 F 键** 15 键一键预设、单键录键（含 `NumpadEnter` 与媒体键）、逐条禁用与冲突标红。
-- **观看历史、快捷收藏与本地续播**：首页与控制中心共用历史/收藏面板（支持星标、置顶、删除、清空、自动采集标题与去重追踪参数）；支持直接拖入本地 `MP4 / WebM / MKV` 视频并自动断点续播（最多 30 条记录）与倍速切换。
+- **应用内引导、鼠标快捷遥控、16:9 尺寸预设与单手热键预设**：首页与顶栏内置 30 秒新手教程，控制中心内置对称 12 键鼠标遥控面板（含播放、音量 ±10%、网页倍速 0.75x–2x、重置 1x、四角瞬移、透明度步进与 4 档 16:9 智能靠边尺寸预设），全局热键支持 **默认防冲突 / 单手小键盘 / 单手 F 键** 15 键一键预设、单键录键（含 `NumpadEnter` 与媒体键）、逐条禁用与冲突标红；**系统托盘内置「播放控制 / 16:9 尺寸 / 透明度」子菜单**，穿透锁定态无需解锁即可直接操控。
+- **观看历史、快捷收藏（搜索 + 自定义重命名）与本地续播**：首页与控制中心共用历史/收藏面板（支持星标、置顶、删除、清空、自动采集标题、去重追踪参数、**按标题/链接/站点实时搜索**及**收藏自定义重命名且防页面标题刷新覆盖**）；支持直接拖入本地 `MP4 / WebM / MKV` 视频并自动断点续播（最多 30 条记录）与倍速切换。
+- **曜石玻璃主题与零开销 GPU 动效**：统一暗黑曜石玻璃质感、青紫发丝分隔线、自定义渐变滑块、仅展开/首页激活的极光环境光、零重渲染卡片光标聚光灯、主按钮斜向扫光与 `prefers-reduced-motion` 自动降级；全部动画严格限定 `transform` / `opacity`，顶栏折叠态保持 **0 个常驻动画**。
 - **多显示器、开机自启、中英文切换与内置更新检查**：支持控制中心与托盘（「移至下一块屏幕」）跨屏居中移动；零依赖 Windows 当前用户开机自启（`HKCU\...\Run`，免管理员）与可选「启动时记住穿透锁定状态」；实时切换 `中文 / English`；控制中心内置零依赖手动 **检查更新**（仅按需查询官方 GitHub Releases，展示更新要点并经严格域名校验打开下载页，绝不静默联网或自动执行远端程序）。
 
 ---
@@ -95,8 +96,8 @@
 - **虎牙 / 斗鱼 / B站 直播只能看标清怎么切换高清？**
   - 安装内置浏览器插件后，在浏览器直播间点 `👻 摸鱼` 会自动安全同步 `.bilibili.com` / `.youtube.com` / `.twitch.tv` / `.huya.com` / `.douyu.com` 登录态（旧版插件需在 GhostTV 首页重新点一次安装按钮并在浏览器扩展页点刷新）。
   - 也可直接点顶栏 **电视图标** 关闭纯净模式，在网页右上角登录一次后切回纯净模式，登录态会自动持久保存。
-- **锁定鼠标穿透后怎么解锁？**
-  - 按下当前绑定的穿透热键（默认 `Ctrl + Alt + Shift + G`），或直接右键点击 Windows 右下角系统托盘里的 GhostTV 图标选择解锁。
+- **锁定鼠标穿透后怎么解锁或直接控制？**
+  - 右键点击 Windows 右下角系统托盘里的 GhostTV 图标，可**免解锁直接操作播放/静音/音量/倍速/弹幕、切换 16:9 尺寸与透明度**；如需切回交互模式，按下穿透热键（默认 `Ctrl + Alt + Shift + G`）或在托盘菜单切换解锁。
 
 ---
 
@@ -110,17 +111,19 @@ ghost-tv/
 │   ├── player/          # 快捷启动首页（内嵌新手引导、更多站点栏、历史收藏、本地断点续播）与本地视频播放器
 │   └── shared/          # Tauri IPC 封装、hotkeyPresets 预设、中英文 i18n、共享 LibraryPanel 与暗黑玻璃主题
 ├── src-tauri/
-│   ├── crates/ghost-core/  # 平台无关纯逻辑层（config、library、layout、snap、dodge、topmost、resource_filter、session）
+│   ├── crates/ghost-core/  # 平台无关纯逻辑层（config、library、layout、dodge、topmost、resource_filter、session、updater）
 │   └── src/
-│       ├── overlay/     # Win32 透明/穿透/无焦点、30Hz 光标躲避、零注入置顶 Z-order 守护与 WebView2 内存优化
+│       ├── overlay/     # Win32 透明/穿透/无焦点、30Hz 自适应光标躲避、零注入置顶 Z-order 守护与 WebView2 内存优化
 │       ├── handoff/     # 127.0.0.1:17892 双向认证环回交接服务与 CookieManager 注入
 │       ├── hotkeys.rs   # 全局热键注册与分发
-│       └── lib.rs       # 单窗口非重叠双 Webview（chrome + stage）、协议注册与系统托盘
+│       ├── tray.rs      # 系统托盘及锁定态子菜单（播放/16:9 尺寸/透明度）
+│       ├── updater.rs   # 零依赖 WinHTTP 手动检查更新与官方链接白名单跳转
+│       └── lib.rs       # 单窗口非重叠双 Webview（chrome + stage）与协议注册
 ├── extensions/
 │   └── browser-companion/ # Edge / Chrome Manifest V3 一键摸鱼浏览器扩展
 └── scripts/
     ├── build-stage-bridge.mjs  # 将 src/adapters/runtime.ts 打包为 src-tauri/generated/stage-bridge.js
-    └── bump-version.mjs        # 校验并同步 7 处版本号与 CHANGELOG.md
+    └── bump-version.mjs        # 校验并同步 8 处版本号与 CHANGELOG.md
 ```
 
 ### 安全隔离与低内存设计
@@ -142,7 +145,7 @@ ghost-tv/
 
 ```bash
 pnpm install
-node scripts/bump-version.mjs --check  # 校验 7 处版本号与 CHANGELOG.md 同步
+node scripts/bump-version.mjs --check  # 校验 8 处版本号与 CHANGELOG.md 同步
 pnpm build:bridge     # 将站点适配器打包为 stage-bridge.js
 pnpm lint             # ESLint 检查
 pnpm typecheck        # TypeScript 类型检查

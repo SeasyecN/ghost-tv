@@ -44,8 +44,9 @@ A bilingual **Quick Guide** is also built right into GhostTV (click **Quick Guid
 - **Native Playback & Native Danmaku**: Runs an isolated system WebView2 with persistent cookies — preserving HD playback and real Bilibili/Douyu/Huya danmaku (no broken `<iframe>`).
 - **One-Key Ghost Click-Through & FPS/3D Cursor Auto-Dodge**: Collapses the control bar to `0px` and fades out smoothly whenever your mouse nears the window. Automatically pauses dodge in FPS/3D games with a hidden or center-confined cursor; unlocking reveals the cursor and re-locking restores focus straight back to your game without Alt-Tabbing.
 - **9 Modular Site Adapters**: Built-in adapters for **Bilibili, YouTube, Twitch, Douyu, Huya, Douyin Web, Kick, Plex, and self-hosted Jellyfin** plus a Generic fallback ([src/adapters/](./src/adapters/)) keep watch pages edge-to-edge (preserving native player quality/danmaku bars) while leaving home/search pages intact.
-- **In-App Quick Guide, Mouse Remote Controls, 16:9 Size Presets & One-Handed Presets**: Built-in 4-step guide on both the home screen and top bar, full mouse quick-control grid in Control Center (playback, volume ±10%, web/local speed 0.75x–2x, corner cycling, opacity steppers, and 4 smart-anchored 16:9 size presets), and 15-key one-click **Safe Default / Numpad / F-Keys** hotkey presets alongside single-key recording (`F1–F24`, Numpad/`NumpadEnter`, media keys) and per-key conflict highlighting.
-- **Watch History, Favorites & Local Video Resume**: Shared Library panel across Home and Control Center (star toggle, pinning, deduplication of tracking query params, automatic page title capture) plus drag-and-drop local `.mp4` / `.webm` / `.mkv` playback with up to 30 automatic resume points and playback speed cycling.
+- **In-App Quick Guide, Mouse Remote Controls, 16:9 Size Presets & One-Handed Presets**: Built-in 4-step guide on both the home screen and top bar, balanced 12-button mouse quick-control grid in Control Center (playback, volume ±10%, web/local speed 0.75x–2x, 1x reset, corner cycling, opacity steppers, and 4 smart-anchored 16:9 size presets), and 15-key one-click **Safe Default / Numpad / F-Keys** hotkey presets alongside single-key recording (`F1–F24`, Numpad/`NumpadEnter`, media keys) and per-key conflict highlighting. **System tray submenus (Playback / 16:9 Size / Opacity)** let you control playback, window size, and opacity even while click-through is locked.
+- **Watch History, Favorites (Search + Custom Rename) & Local Video Resume**: Shared Library panel across Home and Control Center (star toggle, pinning, deduplication of tracking query params, automatic page title capture, **instant search by title/URL/site**, and **custom favorite renaming protected against title overwrites**) plus drag-and-drop local `.mp4` / `.webm` / `.mkv` playback with up to 30 automatic resume points and playback speed cycling.
+- **Obsidian Glass Theme & Zero-Overhead GPU Motion**: Cohesive obsidian-glass elevation, cyan-violet hairline dividers, custom gradient sliders, lazy-mounted ambient aurora orbs (expanded drawer & home only), zero-re-render cursor spotlight cards, primary CTA sheen sweeps, and automatic `prefers-reduced-motion` fallback. All animations touch only `transform` / `opacity` — collapsed top bar runs **0 active animations**.
 - **Multi-Monitor, Autostart, Live Bilingual UI & Manual Update Checker**: One-click display switcher in Settings and dynamic tray (**Move to Next Display**), per-user Windows startup (`HKCU\...\Run`, no admin needed), opt-in remember click-through lock on restart, live `中文 / English` switching, and a zero-dependency opt-in **Check for Updates** button in Control Center (queries official GitHub Releases via WinHTTP on click, displays release highlights, and validates the release URL before opening it in your browser — zero background telemetry or auto-executed binaries).
 
 ---
@@ -95,8 +96,8 @@ Switch between 3 presets with one click inside **Control Center → Global Hotke
 - **Live streams (Huya / Douyu / Bilibili) default to SD quality — how do I get HD?**
   - Install/reload the built-in browser extension and send the stream from your logged-in browser to sync `.bilibili.com` / `.youtube.com` / `.twitch.tv` / `.huya.com` / `.douyu.com` cookies automatically.
   - Or click the top-bar **TV icon** to switch off Pure Mode, sign in once inside GhostTV (WebView2 persists login cookies), and toggle Pure Mode back on.
-- **How do I unlock GhostTV after locking click-through?**
-  - Press your click-through shortcut (default `Ctrl + Alt + Shift + G`), or right-click the GhostTV icon in the Windows system tray to unlock anytime.
+- **How do I unlock or control GhostTV while click-through is locked?**
+  - Right-click the GhostTV icon in the Windows system tray to **play/pause, mute, adjust volume/speed/danmaku, or change 16:9 size and opacity without unlocking**, or press your click-through shortcut (default `Ctrl + Alt + Shift + G`) / toggle unlock from the tray menu.
 
 ---
 
@@ -110,17 +111,19 @@ ghost-tv/
 │   ├── player/          # Home launcher (inline 30s guide, extra site pills, library, local resume) & local video player
 │   └── shared/          # Typed Tauri IPC, hotkeyPresets, zh-CN/en-US i18n, shared LibraryPanel & dark glass theme
 ├── src-tauri/
-│   ├── crates/ghost-core/  # Pure platform-independent logic (config, library, layout, snap, dodge, topmost, resource_filter, session)
+│   ├── crates/ghost-core/  # Pure platform-independent logic (config, library, layout, dodge, topmost, resource_filter, session, updater)
 │   └── src/
-│       ├── overlay/     # Win32 layered/transparent/no-activate, 30Hz dodge, zero-injection topmost guard & WebView2 memory tuning
+│       ├── overlay/     # Win32 layered/transparent/no-activate, 30Hz adaptive dodge, zero-injection topmost guard & WebView2 memory tuning
 │       ├── handoff/     # 127.0.0.1:17892 mutually authenticated loopback server & CookieManager injection
 │       ├── hotkeys.rs   # Global shortcut registry & dispatcher
-│       └── lib.rs       # Single Window + dual non-overlapping child Webviews (chrome + stage), protocol & tray
+│       ├── tray.rs      # System tray & locked-mode submenus (Playback / 16:9 Size / Opacity)
+│       ├── updater.rs   # Zero-dependency WinHTTP manual update checker & allowlisted release opener
+│       └── lib.rs       # Single Window + dual non-overlapping child Webviews (chrome + stage) & protocol registration
 ├── extensions/
 │   └── browser-companion/ # Edge / Chrome Manifest V3 one-click send extension
 └── scripts/
     ├── build-stage-bridge.mjs  # Compiles src/adapters/runtime.ts -> src-tauri/generated/stage-bridge.js
-    └── bump-version.mjs        # Verifies & syncs all 7 version files + CHANGELOG.md
+    └── bump-version.mjs        # Verifies & syncs all 8 version files + CHANGELOG.md
 ```
 
 ### Security Isolation & Memory Efficiency
@@ -142,7 +145,7 @@ ghost-tv/
 
 ```bash
 pnpm install
-node scripts/bump-version.mjs --check  # Verify all 7 version files & CHANGELOG.md sync
+node scripts/bump-version.mjs --check  # Verify all 8 version files & CHANGELOG.md sync
 pnpm build:bridge     # Compile site adapters into stage-bridge.js
 pnpm lint             # ESLint check
 pnpm typecheck        # TypeScript check
