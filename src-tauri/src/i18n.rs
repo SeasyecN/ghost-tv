@@ -8,6 +8,19 @@ pub(crate) struct TrayLabels {
     pub(crate) toggle_show: &'static str,
     pub(crate) toggle_ghost: &'static str,
     pub(crate) toggle_pure: &'static str,
+    pub(crate) playback_menu: &'static str,
+    pub(crate) play_pause: &'static str,
+    pub(crate) toggle_mute: &'static str,
+    pub(crate) volume_up: &'static str,
+    pub(crate) volume_down: &'static str,
+    pub(crate) cycle_speed: &'static str,
+    pub(crate) toggle_danmaku: &'static str,
+    pub(crate) size_menu: &'static str,
+    pub(crate) size_small: &'static str,
+    pub(crate) size_medium: &'static str,
+    pub(crate) size_large: &'static str,
+    pub(crate) size_xlarge: &'static str,
+    pub(crate) opacity_menu: &'static str,
     pub(crate) cycle_corner: &'static str,
     pub(crate) next_monitor: &'static str,
     pub(crate) reset_pos: &'static str,
@@ -21,6 +34,19 @@ pub(crate) fn tray_labels(locale: Locale) -> TrayLabels {
             toggle_show: "显示 / 隐藏 GhostTV",
             toggle_ghost: "切换鼠标穿透锁定",
             toggle_pure: "切换纯净小电视模式",
+            playback_menu: "播放控制",
+            play_pause: "播放 / 暂停",
+            toggle_mute: "静音 / 取消静音",
+            volume_up: "音量 +10%",
+            volume_down: "音量 -10%",
+            cycle_speed: "切换倍速 (0.75x–2x)",
+            toggle_danmaku: "弹幕开关",
+            size_menu: "16:9 尺寸",
+            size_small: "迷你 (416×274)",
+            size_medium: "标准 (560×355)",
+            size_large: "中大 (720×445)",
+            size_xlarge: "宽屏 (960×580)",
+            opacity_menu: "透明度",
             cycle_corner: "切换四角位置",
             next_monitor: "移至下一块屏幕",
             reset_pos: "重置窗口位置与尺寸",
@@ -31,6 +57,19 @@ pub(crate) fn tray_labels(locale: Locale) -> TrayLabels {
             toggle_show: "Show / Hide GhostTV",
             toggle_ghost: "Toggle Click-Through Lock",
             toggle_pure: "Toggle Pure TV Mode",
+            playback_menu: "Playback",
+            play_pause: "Play / Pause",
+            toggle_mute: "Mute / Unmute",
+            volume_up: "Volume +10%",
+            volume_down: "Volume -10%",
+            cycle_speed: "Cycle Speed (0.75x–2x)",
+            toggle_danmaku: "Toggle Danmaku",
+            size_menu: "16:9 Size",
+            size_small: "Mini (416×274)",
+            size_medium: "Standard (560×355)",
+            size_large: "Large (720×445)",
+            size_xlarge: "Cinema (960×580)",
+            opacity_menu: "Opacity",
             cycle_corner: "Cycle Corner Position",
             next_monitor: "Move to Next Display",
             reset_pos: "Reset Window Position & Size",
@@ -330,6 +369,20 @@ pub(crate) fn err_dispatch_failed(locale: Locale) -> &'static str {
     }
 }
 
+pub(crate) fn err_empty_favorite_title(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "收藏名称不能为空。",
+        Locale::EnUs => "Favorite title cannot be empty.",
+    }
+}
+
+pub(crate) fn err_favorite_missing(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "未找到对应的收藏项。",
+        Locale::EnUs => "Favorite item not found.",
+    }
+}
+
 pub(crate) fn err_autostart(locale: Locale, msg: &str) -> String {
     if locale == Locale::ZhCn {
         return msg.to_string();
@@ -366,7 +419,12 @@ mod tests {
         let zh = tray_labels(Locale::ZhCn);
         let en = tray_labels(Locale::EnUs);
         assert_ne!(zh.toggle_show, en.toggle_show);
+        assert_ne!(zh.playback_menu, en.playback_menu);
+        assert_ne!(zh.size_menu, en.size_menu);
+        assert_ne!(zh.opacity_menu, en.opacity_menu);
         assert!(!zh.quit.is_empty() && !en.quit.is_empty());
+        assert!(!err_empty_favorite_title(Locale::ZhCn).is_empty());
+        assert!(!err_favorite_missing(Locale::EnUs).is_empty());
         assert!(toast_locked(Locale::EnUs, "Ctrl+G").contains("Ctrl+G"));
         assert!(toast_locked(Locale::ZhCn, "").contains("托盘"));
         assert!(monitor_label(Locale::EnUs, 0, 1920, 1080, true).contains("Primary"));

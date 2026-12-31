@@ -5,7 +5,9 @@ use crate::state::{
     emit_state, locale_of, AppState, MonitorInfo, WebviewSlot, CHROME_WEBVIEW_LABEL,
     MAIN_WINDOW_LABEL, STAGE_WEBVIEW_LABEL,
 };
-use ghost_core::config::{step_opacity, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH};
+use ghost_core::config::{
+    step_opacity, MAX_OPACITY, MIN_OPACITY, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
+};
 use ghost_core::layout::{
     center_window_on_monitor, compute_dual_layout, find_current_monitor_index,
     next_corner_position, resize_window_in_monitor, snap_window_to_monitor, IntRect, LayoutMode,
@@ -298,13 +300,14 @@ pub(crate) fn toggle_boss_visibility(app: &AppHandle) {
     }
 }
 
-pub(crate) fn adjust_opacity(app: &AppHandle, delta: f64) {
+pub(crate) fn apply_opacity(app: &AppHandle, next_value: f64) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
     let (next_opacity, locale) = {
         let mut rt = state.runtime.lock().expect("runtime lock");
-        rt.config.opacity = step_opacity(rt.config.opacity, delta);
+        let clamped = next_value.clamp(MIN_OPACITY, MAX_OPACITY);
+        rt.config.opacity = (clamped * 100.0).round() / 100.0;
         rt.config.dodge_opacity = rt.config.dodge_opacity.min(rt.config.opacity);
         (rt.config.opacity, rt.config.locale)
     };
@@ -320,6 +323,17 @@ pub(crate) fn adjust_opacity(app: &AppHandle, delta: f64) {
         app,
         &i18n::toast_opacity(locale, (next_opacity * 100.0).round() as i32),
     );
+}
+
+pub(crate) fn adjust_opacity(app: &AppHandle, delta: f64) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let next = {
+        let rt = state.runtime.lock().expect("runtime lock");
+        step_opacity(rt.config.opacity, delta)
+    };
+    apply_opacity(app, next);
 }
 
 pub(crate) fn schedule_geometry_settle(app: &AppHandle, allow_snap: bool) {

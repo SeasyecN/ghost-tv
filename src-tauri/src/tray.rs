@@ -2,10 +2,12 @@ use crate::hotkeys::HotkeyAction;
 use crate::i18n::tray_labels;
 use crate::navigation::handle_hotkey;
 use crate::window_ops::{
-    cycle_window_monitor, reset_window_position, show_main_window, toggle_boss_visibility,
+    apply_opacity, apply_window_size_preset, cycle_window_monitor, reset_window_position,
+    show_main_window, toggle_boss_visibility,
 };
 use ghost_core::config::Locale;
-use tauri::menu::{MenuBuilder, MenuItem, MenuItemBuilder};
+use ghost_core::layout::WindowSizePreset;
+use tauri::menu::{MenuBuilder, MenuItem, MenuItemBuilder, Submenu, SubmenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
@@ -13,6 +15,19 @@ pub(crate) struct TrayMenuHandles {
     toggle_show: MenuItem<Wry>,
     toggle_ghost: MenuItem<Wry>,
     toggle_pure: MenuItem<Wry>,
+    playback_submenu: Submenu<Wry>,
+    play_pause: MenuItem<Wry>,
+    toggle_mute: MenuItem<Wry>,
+    volume_up: MenuItem<Wry>,
+    volume_down: MenuItem<Wry>,
+    cycle_speed: MenuItem<Wry>,
+    toggle_danmaku: MenuItem<Wry>,
+    size_submenu: Submenu<Wry>,
+    size_small: MenuItem<Wry>,
+    size_medium: MenuItem<Wry>,
+    size_large: MenuItem<Wry>,
+    size_xlarge: MenuItem<Wry>,
+    opacity_submenu: Submenu<Wry>,
     cycle_corner: MenuItem<Wry>,
     next_monitor: MenuItem<Wry>,
     reset_pos: MenuItem<Wry>,
@@ -28,6 +43,19 @@ pub(crate) fn update_tray_locale(app: &AppHandle, locale: Locale) {
     let _ = handles.toggle_show.set_text(labels.toggle_show);
     let _ = handles.toggle_ghost.set_text(labels.toggle_ghost);
     let _ = handles.toggle_pure.set_text(labels.toggle_pure);
+    let _ = handles.playback_submenu.set_text(labels.playback_menu);
+    let _ = handles.play_pause.set_text(labels.play_pause);
+    let _ = handles.toggle_mute.set_text(labels.toggle_mute);
+    let _ = handles.volume_up.set_text(labels.volume_up);
+    let _ = handles.volume_down.set_text(labels.volume_down);
+    let _ = handles.cycle_speed.set_text(labels.cycle_speed);
+    let _ = handles.toggle_danmaku.set_text(labels.toggle_danmaku);
+    let _ = handles.size_submenu.set_text(labels.size_menu);
+    let _ = handles.size_small.set_text(labels.size_small);
+    let _ = handles.size_medium.set_text(labels.size_medium);
+    let _ = handles.size_large.set_text(labels.size_large);
+    let _ = handles.size_xlarge.set_text(labels.size_xlarge);
+    let _ = handles.opacity_submenu.set_text(labels.opacity_menu);
     let _ = handles.cycle_corner.set_text(labels.cycle_corner);
     let _ = handles.next_monitor.set_text(labels.next_monitor);
     let _ = handles.reset_pos.set_text(labels.reset_pos);
@@ -40,20 +68,52 @@ pub(crate) fn setup_tray(app: &tauri::App, locale: Locale) -> tauri::Result<()> 
     let toggle_show = MenuItemBuilder::with_id("toggle_show", labels.toggle_show).build(app)?;
     let toggle_ghost = MenuItemBuilder::with_id("toggle_ghost", labels.toggle_ghost).build(app)?;
     let toggle_pure = MenuItemBuilder::with_id("toggle_pure", labels.toggle_pure).build(app)?;
+
+    let play_pause = MenuItemBuilder::with_id("play_pause", labels.play_pause).build(app)?;
+    let toggle_mute = MenuItemBuilder::with_id("toggle_mute", labels.toggle_mute).build(app)?;
+    let volume_up = MenuItemBuilder::with_id("volume_up", labels.volume_up).build(app)?;
+    let volume_down = MenuItemBuilder::with_id("volume_down", labels.volume_down).build(app)?;
+    let cycle_speed = MenuItemBuilder::with_id("cycle_speed", labels.cycle_speed).build(app)?;
+    let toggle_danmaku =
+        MenuItemBuilder::with_id("toggle_danmaku", labels.toggle_danmaku).build(app)?;
+    let playback_submenu = SubmenuBuilder::new(app, labels.playback_menu)
+        .items(&[
+            &play_pause,
+            &toggle_mute,
+            &volume_up,
+            &volume_down,
+            &cycle_speed,
+            &toggle_danmaku,
+        ])
+        .build()?;
+
+    let size_small = MenuItemBuilder::with_id("size_small", labels.size_small).build(app)?;
+    let size_medium = MenuItemBuilder::with_id("size_medium", labels.size_medium).build(app)?;
+    let size_large = MenuItemBuilder::with_id("size_large", labels.size_large).build(app)?;
+    let size_xlarge = MenuItemBuilder::with_id("size_xlarge", labels.size_xlarge).build(app)?;
+    let size_submenu = SubmenuBuilder::new(app, labels.size_menu)
+        .items(&[&size_small, &size_medium, &size_large, &size_xlarge])
+        .build()?;
+
+    let opacity_50 = MenuItemBuilder::with_id("opacity_50", "50%").build(app)?;
+    let opacity_75 = MenuItemBuilder::with_id("opacity_75", "75%").build(app)?;
+    let opacity_92 = MenuItemBuilder::with_id("opacity_92", "92%").build(app)?;
+    let opacity_100 = MenuItemBuilder::with_id("opacity_100", "100%").build(app)?;
+    let opacity_submenu = SubmenuBuilder::new(app, labels.opacity_menu)
+        .items(&[&opacity_50, &opacity_75, &opacity_92, &opacity_100])
+        .build()?;
+
     let cycle_corner = MenuItemBuilder::with_id("cycle_corner", labels.cycle_corner).build(app)?;
     let next_monitor = MenuItemBuilder::with_id("next_monitor", labels.next_monitor).build(app)?;
     let reset_pos = MenuItemBuilder::with_id("reset_pos", labels.reset_pos).build(app)?;
     let quit = MenuItemBuilder::with_id("quit", labels.quit).build(app)?;
 
     let menu = MenuBuilder::new(app)
-        .items(&[
-            &toggle_show,
-            &toggle_ghost,
-            &toggle_pure,
-            &cycle_corner,
-            &next_monitor,
-            &reset_pos,
-        ])
+        .items(&[&toggle_show, &toggle_ghost, &toggle_pure])
+        .separator()
+        .items(&[&playback_submenu, &size_submenu, &opacity_submenu])
+        .separator()
+        .items(&[&cycle_corner, &next_monitor, &reset_pos])
         .separator()
         .item(&quit)
         .build()?;
@@ -65,6 +125,28 @@ pub(crate) fn setup_tray(app: &tauri::App, locale: Locale) -> tauri::Result<()> 
             "toggle_show" => toggle_boss_visibility(app),
             "toggle_ghost" => handle_hotkey(app, HotkeyAction::ToggleClickThrough),
             "toggle_pure" => handle_hotkey(app, HotkeyAction::TogglePureMode),
+            "play_pause" => handle_hotkey(app, HotkeyAction::PlayPause),
+            "toggle_mute" => handle_hotkey(app, HotkeyAction::ToggleMute),
+            "volume_up" => handle_hotkey(app, HotkeyAction::VolumeUp),
+            "volume_down" => handle_hotkey(app, HotkeyAction::VolumeDown),
+            "cycle_speed" => handle_hotkey(app, HotkeyAction::CycleSpeed),
+            "toggle_danmaku" => handle_hotkey(app, HotkeyAction::ToggleDanmaku),
+            "size_small" => {
+                let _ = apply_window_size_preset(app, WindowSizePreset::Small);
+            }
+            "size_medium" => {
+                let _ = apply_window_size_preset(app, WindowSizePreset::Medium);
+            }
+            "size_large" => {
+                let _ = apply_window_size_preset(app, WindowSizePreset::Large);
+            }
+            "size_xlarge" => {
+                let _ = apply_window_size_preset(app, WindowSizePreset::XLarge);
+            }
+            "opacity_50" => apply_opacity(app, 0.50),
+            "opacity_75" => apply_opacity(app, 0.75),
+            "opacity_92" => apply_opacity(app, 0.92),
+            "opacity_100" => apply_opacity(app, 1.00),
             "cycle_corner" => handle_hotkey(app, HotkeyAction::CycleCorner),
             "next_monitor" => cycle_window_monitor(app),
             "reset_pos" => reset_window_position(app),
@@ -91,6 +173,19 @@ pub(crate) fn setup_tray(app: &tauri::App, locale: Locale) -> tauri::Result<()> 
         toggle_show,
         toggle_ghost,
         toggle_pure,
+        playback_submenu,
+        play_pause,
+        toggle_mute,
+        volume_up,
+        volume_down,
+        cycle_speed,
+        toggle_danmaku,
+        size_submenu,
+        size_small,
+        size_medium,
+        size_large,
+        size_xlarge,
+        opacity_submenu,
         cycle_corner,
         next_monitor,
         reset_pos,
