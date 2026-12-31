@@ -34,9 +34,9 @@ export const douyuAdapter: SiteAdapter = {
   ],
   danmakuToggleSelectors: [
     '[class*="showdanmu-"]',
-    ".showdanmu-f560d4",
     '[title*="关闭弹幕"]',
     '[title*="开启弹幕"]',
+    '[aria-label*="弹幕"]',
   ],
   memorySaverImageSelectors: [
     ".layout-Header img",
@@ -72,11 +72,7 @@ export const douyuAdapter: SiteAdapter = {
     }
 
     #js-player-main,
-    .layout-Player-main,
-    .layout-Player-video,
-    .layout-Player-videoMain,
-    #js-player-video,
-    #__h5player {
+    .layout-Player-main {
       position: fixed !important;
       inset: 0 !important;
       width: 100vw !important;
@@ -87,6 +83,34 @@ export const douyuAdapter: SiteAdapter = {
       padding: 0 !important;
       z-index: 2147483600 !important;
       background: #000 !important;
+    }
+
+    /* Fall back cleanly if Douyu renders the video container without #js-player-main */
+    .layout-Player-video:not(#js-player-main *):not(.layout-Player-main *),
+    #js-player-video:not(#js-player-main *):not(.layout-Player-main *),
+    #__h5player:not(#js-player-main *):not(.layout-Player-main *) {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      max-width: 100vw !important;
+      max-height: 100vh !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      z-index: 2147483600 !important;
+      background: #000 !important;
+    }
+
+    .layout-Player-video,
+    .layout-Player-videoMain,
+    #js-player-video,
+    #__h5player {
+      width: 100% !important;
+      height: 100% !important;
+      max-width: 100vw !important;
+      max-height: 100vh !important;
+      margin: 0 !important;
+      padding: 0 !important;
     }
 
     #__h5player video,

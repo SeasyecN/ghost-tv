@@ -90,7 +90,7 @@ export const kickAdapter: SiteAdapter = {
 
     #video-holder,
     [data-testid="video-player"],
-    #video-player {
+    #video-player:not(#video-holder *):not([data-testid="video-player"] *) {
       position: fixed !important;
       inset: 0 !important;
       width: 100vw !important;
@@ -101,6 +101,14 @@ export const kickAdapter: SiteAdapter = {
       padding: 0 !important;
       z-index: 2147483600 !important;
       background: #000 !important;
+    }
+
+    /* Keep nested <video id="video-player"> inside its wrapper so native player controls remain clickable */
+    #video-holder #video-player,
+    [data-testid="video-player"] #video-player {
+      position: relative !important;
+      inset: auto !important;
+      z-index: auto !important;
     }
 
     #video-holder video,

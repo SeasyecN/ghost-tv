@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { douyinAdapter } from "./douyin";
+import { douyuAdapter } from "./douyu";
 import { huyaAdapter } from "./huya";
+import { kickAdapter } from "./kick";
 import {
   isAuthHost,
   isWatchPage,
@@ -121,5 +124,21 @@ describe("site adapter registry", () => {
     expect(cssWithoutComments).toContain("#videoContainer");
     expect(cssWithoutComments).toContain("#player-ctrl-wrap");
     expect(cssWithoutComments).toContain("#matchComponent2");
+  });
+
+  it("keeps Kick, Douyu, and Douyin pure-mode stacking safe and selectors maintainable", () => {
+    const kickCss = kickAdapter.pureModeCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(kickCss).toContain("#video-holder #video-player");
+    expect(kickCss).toContain('[data-testid="video-player"] #video-player');
+    expect(kickCss).toContain("inset: auto !important");
+
+    expect(douyuAdapter.danmakuToggleSelectors).not.toContain(".showdanmu-f560d4");
+    expect(douyuAdapter.danmakuToggleSelectors).toContain('[class*="showdanmu-"]');
+    const douyuCss = douyuAdapter.pureModeCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(douyuCss).toContain(":not(#js-player-main *)");
+
+    expect(douyinAdapter.danmakuToggleSelectors).toContain('[data-e2e="danmu-switch"]');
+    const douyinCss = douyinAdapter.pureModeCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(douyinCss).toContain(".xgplayer .douyin-player");
   });
 });

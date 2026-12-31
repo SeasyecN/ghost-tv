@@ -30,6 +30,10 @@ export const douyinAdapter: SiteAdapter = {
     "#live-player video",
     "video",
   ],
+  danmakuToggleSelectors: [
+    '[data-e2e="danmu-switch"]',
+    ".xgplayer-danmu-switch",
+  ],
   memorySaverImageSelectors: [
     "#douyin-header img",
     "#douyin-sidebar img",
@@ -61,9 +65,9 @@ export const douyinAdapter: SiteAdapter = {
     }
 
     .xgplayer,
-    .douyin-player,
-    .basicPlayer,
-    #live-player {
+    #live-player,
+    .basicPlayer:not(.xgplayer *),
+    .douyin-player:not(.xgplayer *):not(#live-player *) {
       position: fixed !important;
       inset: 0 !important;
       width: 100vw !important;
@@ -74,6 +78,15 @@ export const douyinAdapter: SiteAdapter = {
       padding: 0 !important;
       z-index: 2147483600 !important;
       background: #000 !important;
+    }
+
+    .xgplayer .douyin-player,
+    #live-player .douyin-player {
+      position: relative !important;
+      inset: auto !important;
+      width: 100% !important;
+      height: 100% !important;
+      z-index: auto !important;
     }
 
     .xgplayer video,
