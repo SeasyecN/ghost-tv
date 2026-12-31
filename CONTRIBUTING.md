@@ -7,7 +7,8 @@ Thanks for helping make **GhostTV** better! One of the easiest and highest-impac
 1. Create `src/adapters/<site>.ts` implementing `SiteAdapter` from `src/adapters/types.ts`:
    - `hostPatterns`: domains handled by this adapter (and optional `matchUrl` for self-hosted/custom-port instances)
    - `watchPathPatterns` / `isWatchUrl`: return `true` **only** on playback pages (not home/search/profile pages) so users can browse normally before picking a video
-   - `pureModeCss`: CSS rules that hide navbars/sidebars/comments and stretch the native video player (plus native danmaku/captions) to `100vw × 100vh`. Promote the tightest container that wraps **both** `<video>` and the site's native player control bar (so quality/volume controls stay usable on hover), and never hide `<body>`-level layout state classes (e.g. Huya's `body.sidebar-min`).
+   - `pureModeCss`: CSS rules that hide navbars/sidebars/comments and stretch the native video player (plus native danmaku/captions) to `100vw × 100vh`. Promote the tightest container that wraps **both** `<video>` and the site's native player control bar (so quality/volume controls stay usable on hover), avoid applying `position: fixed; z-index: 2147483600` to nested `<video>` or inner player wrappers inside an already-fixed container (see Kick / Douyu / Douyin adapters), and never hide `<body>`-level layout state classes (e.g. Huya's `body.sidebar-min`).
+   - `danmakuToggleSelectors`: avoid brittle hashed CSS class names when a stable prefix or attribute selector exists (e.g. `[class*="showdanmu-"]`).
    - `videoSelectors`: ordered CSS selectors for finding the main `<video>` element
    - Leave `homeUrl` empty (`""`) for self-hosted adapters without a universal public homepage; UI strips filter out empty `homeUrl` buttons automatically.
 2. Register your adapter in `src/adapters/registry.ts` inside `SITE_ADAPTERS`.
@@ -31,3 +32,5 @@ Thanks for helping make **GhostTV** better! One of the easiest and highest-impac
 - **Anti-Cheat Safety**: Never introduce DLL injection, DirectX/Vulkan hooks, process memory reads, or cross-process `GWLP_HWNDPARENT` reparenting — use standard Win32 window styles and `SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)` only.
 - **IPC Isolation**: Never grant remote video URLs Tauri IPC permissions or add `"remote"` / `"windows"` wildcards in `src-tauri/capabilities/`.
 - **Generated Bridge**: Never edit `src-tauri/generated/stage-bridge.js` by hand — edit `src/adapters/` and run `pnpm build:bridge`.
+- **Network & Updater Safety**: Never add background telemetry, silent update checks, or auto-downloaded/executed remote binaries. Manual update checks must stay strictly read-only and allowlist `https://github.com/SeasyecN/ghost-tv/releases/`.
+- **UI Performance & Motion**: Keep animations strictly on `transform` and `opacity`, avoid animating `filter` / `box-shadow` or adding `backdrop-filter` on scrolling regions, respect `prefers-reduced-motion`, and keep the collapsed 40px top bar at zero active animations.
