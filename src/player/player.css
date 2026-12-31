@@ -2,17 +2,13 @@
   width: 100%;
   height: 100%;
   position: relative;
-  background: radial-gradient(
-      circle at 18% 15%,
-      rgba(56, 189, 248, 0.14),
-      transparent 44%
-    ),
-    radial-gradient(
-      circle at 85% 82%,
-      rgba(168, 85, 247, 0.16),
-      transparent 48%
-    ),
-    #080b12;
+  isolation: isolate;
+  background-color: #080b12;
+  background-image: radial-gradient(
+    rgba(148, 163, 184, 0.085) 1px,
+    transparent 1px
+  );
+  background-size: 20px 20px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -21,9 +17,15 @@
   overflow-y: auto;
 }
 
+.stage-root > :not(.ambient-bg) {
+  position: relative;
+  z-index: 1;
+}
+
 .stage-root.dragging {
   outline: 2px dashed var(--accent-cyan);
   outline-offset: -8px;
+  box-shadow: inset 0 0 80px rgba(56, 189, 248, 0.14);
 }
 
 .hero {
@@ -32,6 +34,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
+  animation: ghostFadeInUp 260ms var(--ease-out-expo) both;
 }
 
 .hero-actions {
@@ -75,13 +78,15 @@
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(168, 85, 247, 0.28));
-  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(168, 85, 247, 0.3));
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px -6px rgba(56, 189, 248, 0.4);
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--accent-cyan);
   flex-shrink: 0;
+  animation: ghostBreathe 5.5s ease-in-out infinite;
 }
 
 .hero-title {
@@ -139,9 +144,11 @@
 
 .home-guide-box {
   padding: 10px 11px;
-  border-radius: 10px;
-  border: 1px solid rgba(56, 189, 248, 0.3);
-  background: rgba(17, 22, 37, 0.88);
+  border-radius: 11px;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  background: var(--glass-surface-strong);
+  box-shadow: var(--shadow-panel);
+  animation: ghostUnfold 220ms var(--ease-out-expo);
 }
 
 .home-guide-grid {
@@ -187,30 +194,63 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
+  animation: ghostFadeInUp 300ms var(--ease-out-expo) 60ms both;
 }
 
 .site-card {
+  position: relative;
+  overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: 11px;
   padding: 11px 12px;
-  background: rgba(17, 22, 37, 0.8);
+  background: var(--glass-surface);
+  box-shadow: var(--shadow-panel);
   display: flex;
   align-items: center;
   gap: 10px;
   text-align: left;
-  transition: transform 130ms ease, border-color 130ms ease, background 130ms ease;
+  transition: transform 180ms var(--ease-spring), border-color 160ms ease, background 160ms ease;
+}
+
+.site-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    180px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(56, 189, 248, 0.14),
+    rgba(168, 85, 247, 0.06) 42%,
+    transparent 70%
+  );
+  transition: opacity 220ms ease;
+}
+
+.site-card > * {
+  position: relative;
+  z-index: 1;
 }
 
 .site-card:hover {
-  transform: translateY(-1px);
-  border-color: rgba(56, 189, 248, 0.48);
-  background: rgba(24, 32, 53, 0.92);
+  transform: translate3d(0, -2px, 0);
+  border-color: rgba(56, 189, 248, 0.5);
+  background: rgba(24, 32, 53, 0.9);
+}
+
+.site-card:hover::before {
+  opacity: 1;
+}
+
+.site-card:active {
+  transform: translate3d(0, 0, 0) scale(0.985);
 }
 
 .site-badge {
   width: 32px;
   height: 32px;
   border-radius: 9px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -218,6 +258,11 @@
   font-weight: 800;
   color: #fff;
   flex-shrink: 0;
+  transition: transform 220ms var(--ease-spring);
+}
+
+.site-card:hover .site-badge {
+  transform: scale(1.07) rotate(-2deg);
 }
 
 .site-card-info {
@@ -299,6 +344,7 @@
 .stage-url-form {
   display: flex;
   gap: 6px;
+  animation: ghostFadeInUp 280ms var(--ease-out-expo) 35ms both;
 }
 
 .stage-url-input {
@@ -308,15 +354,18 @@
   padding: 0 11px;
   border-radius: 9px;
   border: 1px solid var(--border-subtle);
-  background: rgba(15, 23, 42, 0.78);
+  background: rgba(15, 23, 42, 0.82);
+  box-shadow: var(--glass-highlight);
   color: var(--text-primary);
   font-size: 12px;
   outline: none;
   user-select: text;
+  transition: border-color 150ms ease, background 150ms ease;
 }
 
 .stage-url-input:focus {
-  border-color: rgba(56, 189, 248, 0.6);
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(15, 23, 42, 0.96);
 }
 
 .stage-url-input:focus-visible {
@@ -324,20 +373,42 @@
 }
 
 .stage-url-submit {
+  position: relative;
+  overflow: hidden;
   height: 34px;
   padding: 0 14px;
   border-radius: 9px;
-  border: 1px solid rgba(56, 189, 248, 0.45);
+  border: 1px solid rgba(56, 189, 248, 0.48);
   background: linear-gradient(135deg, #0284c7, #7c3aed);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
   color: #fff;
   font-size: 12px;
   font-weight: 600;
   flex-shrink: 0;
-  transition: filter 120ms ease, transform 100ms ease;
+  transition: filter 120ms ease, transform 120ms var(--ease-spring);
+}
+
+.stage-url-submit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.3) 50%,
+    transparent 80%
+  );
+  transform: translate3d(-120%, 0, 0);
+  transition: transform 480ms var(--ease-out-expo);
 }
 
 .stage-url-submit:hover {
   filter: brightness(1.1);
+}
+
+.stage-url-submit:hover::after {
+  transform: translate3d(130%, 0, 0);
 }
 
 .stage-url-submit:active,
@@ -360,9 +431,11 @@
   gap: 10px;
   flex-wrap: wrap;
   padding: 9px 11px;
-  border-radius: 10px;
-  border: 1px solid rgba(56, 189, 248, 0.24);
-  background: rgba(17, 22, 37, 0.78);
+  border-radius: 11px;
+  border: 1px solid rgba(56, 189, 248, 0.26);
+  background: var(--glass-surface);
+  box-shadow: var(--shadow-panel);
+  animation: ghostFadeInUp 340ms var(--ease-out-expo) 95ms both;
 }
 
 .companion-copy {

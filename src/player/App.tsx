@@ -5,6 +5,7 @@ import {
   type ChangeEvent,
   type DragEvent,
   type FormEvent,
+  type PointerEvent,
 } from "react";
 import {
   ArrowLeft,
@@ -202,6 +203,13 @@ export function PlayerApp() {
     }
   }
 
+  function handleCardPointerMove(event: PointerEvent<HTMLButtonElement>) {
+    const el = event.currentTarget;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty("--mx", `${Math.round(event.clientX - rect.left)}px`);
+    el.style.setProperty("--my", `${Math.round(event.clientY - rect.top)}px`);
+  }
+
   function cycleSpeed() {
     const next = nextPlaybackRate(playbackRate);
     setPlaybackRate(next);
@@ -279,6 +287,10 @@ export function PlayerApp() {
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
     >
+      <div className="ambient-bg" aria-hidden="true">
+        <span className="ambient-orb orb-cyan" />
+        <span className="ambient-orb orb-violet" />
+      </div>
       <input
         ref={fileInputRef}
         type="file"
@@ -377,6 +389,7 @@ export function PlayerApp() {
             type="button"
             key={adapter.id}
             className="site-card"
+            onPointerMove={handleCardPointerMove}
             onClick={() => void navigateStage(adapter.homeUrl)}
           >
             <div
@@ -397,6 +410,7 @@ export function PlayerApp() {
         <button
           type="button"
           className="site-card"
+          onPointerMove={handleCardPointerMove}
           onClick={() => fileInputRef.current?.click()}
         >
           <div className="site-badge" style={{ backgroundColor: "#0ea5e9" }}>

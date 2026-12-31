@@ -73,39 +73,51 @@ export function ChromeApp() {
   }, []);
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (activeRecordingField !== null) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (event.key === "Escape") {
-          setRecordingField(null);
-          return;
-        }
-        if (isNumLockOffNumpadEvent(event)) {
-          setNotice(t.numLockOffNotice);
-          return;
-        }
-        const combo = formatRecordedHotkey(event);
-        if (!combo) {
-          return;
-        }
-        const targetField = activeRecordingField;
-        setRecordingField(null);
-        setNotice(null);
-        void updateHotkeys({
-          ...state.hotkeys,
-          [targetField]: combo,
-        })
-          .then(setState)
-          .catch(() => setNotice(t.saveHotkeyFailed));
+    const onCaptureKeyDown = (event: KeyboardEvent) => {
+      if (activeRecordingField === null) {
         return;
       }
-      if (event.key === "Escape" && state.drawerOpen) {
-        void setDrawerOpen(false).then(setState);
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") {
+        setRecordingField(null);
+        return;
       }
+      if (isNumLockOffNumpadEvent(event)) {
+        setNotice(t.numLockOffNotice);
+        return;
+      }
+      const combo = formatRecordedHotkey(event);
+      if (!combo) {
+        return;
+      }
+      const targetField = activeRecordingField;
+      setRecordingField(null);
+      setNotice(null);
+      void updateHotkeys({
+        ...state.hotkeys,
+        [targetField]: combo,
+      })
+        .then(setState)
+        .catch(() => setNotice(t.saveHotkeyFailed));
     };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
+    const onBubbleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.key !== "Escape" ||
+        !state.drawerOpen ||
+        activeRecordingField !== null
+      ) {
+        return;
+      }
+      void setDrawerOpen(false).then(setState);
+    };
+    window.addEventListener("keydown", onCaptureKeyDown, true);
+    window.addEventListener("keydown", onBubbleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onCaptureKeyDown, true);
+      window.removeEventListener("keydown", onBubbleKeyDown);
+    };
   }, [activeRecordingField, state.drawerOpen, state.hotkeys, t]);
 
   return (
@@ -124,16 +136,21 @@ export function ChromeApp() {
           <button
             type="button"
             className="error-banner-close"
-            aria-label={t.closeDrawer}
+            title={t.dismissNoticeTitle}
+            aria-label={t.dismissNoticeTitle}
             onClick={() => setNotice(null)}
           >
-            <X size={12} />
+            <X size={13} strokeWidth={2.2} />
           </button>
         </div>
       )}
 
       {state.drawerOpen && (
         <main className="drawer">
+          <div className="ambient-bg drawer-ambient" aria-hidden="true">
+            <span className="ambient-orb orb-cyan" />
+            <span className="ambient-orb orb-violet" />
+          </div>
           <div className="drawer-header">
             <h1 className="drawer-title">
               {t.drawerTitle}
