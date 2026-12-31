@@ -2,6 +2,15 @@
 
 All notable changes to **GhostTV** are documented in this file.
 
+## v0.7.0 (2026-12-31)
+
+### 亮点摘要 / Highlights
+- **系统托盘「穿透锁定态」遥控子菜单**：新增双语实时刷新的 3 组托盘子菜单——**播放控制**（播放/暂停、静音切换、音量 `+10% / -10%`、倍速循环 `0.75x–2x`、弹幕开关）、**`16:9` 尺寸**（迷你 `416×274` / 标准 `560×355` / 中大 `720×445` / 宽屏 `960×580`）与**透明度**（`50% / 75% / 92% / 100%`），在 `window_ops.rs` 抽出共享 `apply_opacity`，锁定穿透态免解锁即可直接调节。
+- **观看历史与收藏实时搜索 + 收藏自定义重命名（防覆盖）**：`ghost-core::library::LibraryItem` 新增向后兼容字段 `customTitle` 与 `rename_favorite`（清理控制字符、拒绝空标题、`update_item_title` 跳过已自定义项），接入 `rename_favorite` IPC；`LibraryPanel` 新增按标题/URL/站点名（简称）即时搜索框（条目 `≥4` 条或已有查询时展示）与收藏行内编辑（`Enter` 保存、`Esc` 取消、占位提示 `重命名收藏`）。
+- **Kick / 斗鱼 / 抖音纯净模式层叠修复**：修复 Kick `<video id="video-player">` 嵌套在 `#video-holder` / `[data-testid="video-player"]` 内时仍强设 `position: fixed` 遮挡原生控制栏的层叠问题；移除斗鱼过期哈希类名 `.showdanmu-f560d4` 并解耦 `#js-player-main` 与内层 `#__h5player`；补充抖音 `[data-e2e="danmu-switch"]` / `.xgplayer-danmu-switch` 选择器并修复 `.xgplayer .douyin-player` 重复 `fixed` 堆叠。
+- **曜石玻璃主题、零开销 GPU 动效与交互走查修复**：统一暗黑曜石玻璃设计令牌（发丝分隔线、顶部 `1px` 内高光、自定义青紫渐变滑块、翡翠呼吸徽章、录键脉冲环、主按钮斜向扫光、零重渲染光标跟随卡片聚光灯及展开/首页懒挂载双色极光）；全部动画仅操作 `transform` / `opacity`（顶栏折叠态 **0 个动画**），支持 `prefers-reduced-motion` 自动降级；修复控制中心 `Escape` 捕获阶段误关抽屉的优先级缺陷、修正错误横幅关闭按钮无障碍标签并优化弹窗 `276px` 横向零溢出。
+- **Locked-Mode Tray Submenus, Library Search/Rename, Adapter Stacking Fixes & Obsidian-Glass GPU Motion**: Added bilingual live-updating tray submenus for Playback, 16:9 Size presets, and Opacity (sharing `apply_opacity`); added backward-compatible `customTitle` + `rename_favorite` IPC (protected against `DocumentTitleChanged` overwrites) and instant `title`/URL/site search in `LibraryPanel`; fixed nested `position: fixed` control-bar occlusion on Kick, Douyu, and Douyin while removing Douyu's stale hash class and adding Douyin danmaku selectors; rolled out a cohesive obsidian-glass theme with GPU-composited (`transform`/`opacity`-only) ambient aurora, cursor-spotlight cards, custom sliders, and `prefers-reduced-motion` fallback (0 animations when collapsed); fixed `Escape` capture priority so cancelling hotkey recording, rename, search, or omnibox edits keeps Control Center open, fixed error-banner dismissal accessibility/contrast, and eliminated the 15px horizontal overflow in the expanded extension popup.
+
 ## v0.6.0 (2026-12-30)
 
 ### 亮点摘要 / Highlights
