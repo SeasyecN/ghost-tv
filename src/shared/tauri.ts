@@ -217,6 +217,26 @@ export async function pinFavorite(url: string): Promise<AppStateSnapshot> {
   return invoke<AppStateSnapshot>("pin_favorite", { url });
 }
 
+export async function renameFavorite(
+  url: string,
+  title: string,
+): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    const cleaned = title.trim();
+    if (!cleaned) {
+      throw new Error(getMessages(previewState.locale).renameEmptyError);
+    }
+    previewState = {
+      ...previewState,
+      favorites: previewState.favorites.map((item) =>
+        item.url === url ? { ...item, title: cleaned, customTitle: true } : item,
+      ),
+    };
+    return { ...previewState };
+  }
+  return invoke<AppStateSnapshot>("rename_favorite", { url, title });
+}
+
 export async function removeFavorite(url: string): Promise<AppStateSnapshot> {
   if (!isTauriRuntime()) {
     return DEFAULT_APP_STATE;

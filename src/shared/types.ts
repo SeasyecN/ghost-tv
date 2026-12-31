@@ -24,6 +24,7 @@ export interface LibraryItem {
   url: string;
   title: string;
   updatedAt: number;
+  customTitle?: boolean;
 }
 
 export interface AppStateSnapshot {

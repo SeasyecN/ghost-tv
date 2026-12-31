@@ -86,3 +86,22 @@ export function formatRelativeTime(
   const day = String(date.getDate()).padStart(2, "0");
   return `${month}-${day}`;
 }
+
+export function filterLibraryItems(
+  items: readonly LibraryItem[],
+  query: string,
+  getSiteName?: (url: string) => string,
+): LibraryItem[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) {
+    return [...items];
+  }
+  return items.filter((item) => {
+    const site = getSiteName ? getSiteName(item.url).toLowerCase() : "";
+    return (
+      item.title.toLowerCase().includes(needle) ||
+      item.url.toLowerCase().includes(needle) ||
+      site.includes(needle)
+    );
+  });
+}

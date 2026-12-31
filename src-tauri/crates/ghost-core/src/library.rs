@@ -57,12 +57,24 @@ fn strip_volatile_query_params(url_without_frag: &str) -> String {
     }
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryItem {
     pub url: String,
     pub title: String,
     pub updated_at: u64,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub custom_title: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenameFavoriteError {
+    EmptyTitle,
+    NotFound,
 }
 
 /// Validates and normalizes a URL for history/favorites storage (strips `#fragment` and
@@ -163,6 +175,7 @@ pub fn sanitize_library(items: Vec<LibraryItem>, max_len: usize) -> Vec<LibraryI
             url,
             title,
             updated_at: item.updated_at,
+            custom_title: item.custom_title,
         });
         if out.len() >= max_len {
             break;
@@ -216,6 +229,7 @@ pub fn record_history(
             url,
             title,
             updated_at: now_unix,
+            custom_title: false,
         },
     );
     history.truncate(MAX_HISTORY_ITEMS);
@@ -245,7 +259,7 @@ pub fn update_item_title(
         }
     }
     for item in favorites.iter_mut() {
-        if item.url == url && item.title != cleaned {
+        if !item.custom_title && item.url == url && item.title != cleaned {
             item.title = cleaned.clone();
             changed = true;
         }
@@ -295,6 +309,7 @@ pub fn toggle_favorite(
             url,
             title,
             updated_at: now_unix,
+            custom_title: false,
         },
     );
     favorites.truncate(MAX_FAVORITE_ITEMS);
@@ -316,6 +331,32 @@ pub fn pin_favorite(favorites: &mut Vec<LibraryItem>, raw_url: &str) -> bool {
     let item = favorites.remove(pos);
     favorites.insert(0, item);
     true
+}
+
+/// Renames an existing favorite and marks `custom_title = true` so subsequent
+/// `DocumentTitleChanged` updates never overwrite the user's label.
+pub fn rename_favorite(
+    favorites: &mut [LibraryItem],
+    raw_url: &str,
+    raw_title: &str,
+) -> Result<bool, RenameFavoriteError> {
+    let cleaned = clean_page_title(raw_title);
+    if cleaned.is_empty() {
+        return Err(RenameFavoriteError::EmptyTitle);
+    }
+    let key = lookup_key(raw_url);
+    let Some(item) = favorites
+        .iter_mut()
+        .find(|entry| lookup_key(&entry.url) == key)
+    else {
+        return Err(RenameFavoriteError::NotFound);
+    };
+    if item.title == cleaned && item.custom_title {
+        return Ok(false);
+    }
+    item.title = cleaned;
+    item.custom_title = true;
+    Ok(true)
 }
 
 pub fn remove_history_item(history: &mut Vec<LibraryItem>, raw_url: &str) -> bool {
@@ -437,6 +478,7 @@ mod tests {
             url: "https://www.twitch.tv/caedrel".into(),
             title: "Caedrel Live".into(),
             updated_at: 10,
+            custom_title: false,
         }];
 
         assert!(toggle_favorite(
@@ -504,16 +546,19 @@ mod tests {
                 url: "javascript:alert(1)".into(),
                 title: "evil".into(),
                 updated_at: 1,
+                custom_title: false,
             },
             LibraryItem {
                 url: "https://www.bilibili.com/video/BV1GJ411x7h7#top".into(),
                 title: "  ".into(),
                 updated_at: 2,
+                custom_title: false,
             },
             LibraryItem {
                 url: "https://www.bilibili.com/video/BV1GJ411x7h7".into(),
                 title: "dup".into(),
                 updated_at: 3,
+                custom_title: false,
             },
         ];
         let clean = sanitize_library(raw, 10);
@@ -582,5 +627,57 @@ mod tests {
         )
         .unwrap());
         assert!(favorites.is_empty());
+    }
+
+    #[test]
+    fn renames_favorite_and_preserves_custom_title_against_page_updates() {
+        let mut history = vec![LibraryItem {
+            url: "https://www.douyu.com/660000".into(),
+            title: "douyu.com/660000".into(),
+            updated_at: 100,
+            custom_title: false,
+        }];
+        let mut favorites = vec![LibraryItem {
+            url: "https://www.douyu.com/660000".into(),
+            title: "douyu.com/660000".into(),
+            updated_at: 100,
+            custom_title: false,
+        }];
+
+        assert_eq!(
+            rename_favorite(&mut favorites, "https://www.douyu.com/660000", "   \n "),
+            Err(RenameFavoriteError::EmptyTitle)
+        );
+        assert_eq!(
+            rename_favorite(&mut favorites, "https://www.douyu.com/999999", "Test"),
+            Err(RenameFavoriteError::NotFound)
+        );
+        assert_eq!(
+            rename_favorite(
+                &mut favorites,
+                "https://www.douyu.com/660000?vd_source=abc",
+                "  LOL S赛主台  ",
+            ),
+            Ok(true)
+        );
+        assert_eq!(favorites[0].title, "LOL S赛主台");
+        assert!(favorites[0].custom_title);
+        // Repeating the exact same rename is a no-op.
+        assert_eq!(
+            rename_favorite(&mut favorites, "https://www.douyu.com/660000", "LOL S赛主台"),
+            Ok(false)
+        );
+        // Subsequent page title refreshes update history but never clobber the custom favorite label.
+        assert!(update_item_title(
+            &mut history,
+            &mut favorites,
+            "https://www.douyu.com/660000",
+            "斗鱼官方直播间"
+        ));
+        assert_eq!(history[0].title, "斗鱼官方直播间");
+        assert_eq!(favorites[0].title, "LOL S赛主台");
+        // Sanitization preserves custom_title.
+        let sanitized = sanitize_library(favorites, 10);
+        assert!(sanitized[0].custom_title);
     }
 }

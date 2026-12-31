@@ -273,6 +273,7 @@ pub fn run() {
             commands::install_browser_extension,
             commands::toggle_favorite,
             commands::pin_favorite,
+            commands::rename_favorite,
             commands::remove_favorite,
             commands::remove_history_item,
             commands::clear_history,

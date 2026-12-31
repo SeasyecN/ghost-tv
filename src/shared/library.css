@@ -1,11 +1,13 @@
 .library-panel {
-  background: rgba(17, 22, 37, 0.82);
+  background: var(--glass-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: 10px;
+  border-radius: 11px;
   padding: 9px 11px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  box-shadow: var(--shadow-panel);
+  animation: ghostFadeInUp 320ms var(--ease-out-expo) 80ms both;
 }
 
 .library-header {
@@ -72,13 +74,94 @@
   background: rgba(244, 63, 94, 0.22);
 }
 
+.library-search-box {
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(9, 12, 20, 0.62);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.library-search-box:focus-within {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(9, 12, 20, 0.88);
+}
+
+.library-search-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.library-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 11px;
+  color: var(--text-primary);
+  user-select: text;
+}
+
+.library-search-input:focus-visible {
+  outline: none;
+}
+
+.library-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.library-search-clear {
+  width: 18px;
+  height: 18px;
+}
+
 .library-list {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 156px;
+  max-height: 180px;
   overflow-y: auto;
   padding-right: 2px;
+}
+
+.library-rename-form {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  animation: ghostUnfold 160ms var(--ease-out-expo);
+}
+
+.library-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(9, 12, 20, 0.9);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  outline: none;
+  user-select: text;
+}
+
+.library-rename-input:focus-visible {
+  outline: none;
+}
+
+.library-icon-btn.rename-confirm {
+  color: #6ee7b7;
+}
+
+.library-icon-btn.rename-confirm:hover {
+  background: rgba(16, 185, 129, 0.18);
 }
 
 .library-row {
@@ -89,12 +172,13 @@
   border-radius: 7px;
   border: 1px solid transparent;
   background: rgba(255, 255, 255, 0.025);
-  transition: background 120ms ease, border-color 120ms ease;
+  transition: background 140ms ease, border-color 140ms ease, transform 140ms var(--ease-out-expo);
 }
 
 .library-row:hover {
   background: rgba(255, 255, 255, 0.06);
   border-color: rgba(56, 189, 248, 0.28);
+  transform: translate3d(2px, 0, 0);
 }
 
 .library-open-btn {

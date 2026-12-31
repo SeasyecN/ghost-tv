@@ -29,6 +29,7 @@ export interface Messages {
   readonly drawerTabGuide: string;
   readonly anticheatBadge: string;
   readonly closeDrawer: string;
+  readonly dismissNoticeTitle: string;
   readonly quickControlsHeading: string;
   readonly quickBtnPlayPause: string;
   readonly quickBtnSeekBack: string;
@@ -191,6 +192,14 @@ export interface Messages {
   readonly removeFavoriteTitle: string;
   readonly removeHistoryTitle: string;
   readonly removeItemFailed: string;
+  readonly librarySearchPlaceholder: string;
+  readonly librarySearchClearTitle: string;
+  readonly libraryNoMatches: string;
+  readonly renameFavoriteTitle: string;
+  readonly renameSaveTitle: string;
+  readonly renameCancelTitle: string;
+  readonly renameEmptyError: string;
+  readonly renameFailed: string;
   readonly playerTitle: string;
   readonly playerSub: string;
   readonly playClipboardTitlePrefix: string;
@@ -261,6 +270,7 @@ const ZH_CN: Messages = {
   drawerTabGuide: "新手教程",
   anticheatBadge: "零注入 · 防作弊安全",
   closeDrawer: "返回画面 (Esc)",
+  dismissNoticeTitle: "关闭提示",
   quickControlsHeading: "鼠标快捷遥控",
   quickBtnPlayPause: "播放 / 暂停",
   quickBtnSeekBack: "快退 10 秒",
@@ -431,6 +441,14 @@ const ZH_CN: Messages = {
   removeFavoriteTitle: "移除收藏",
   removeHistoryTitle: "删除该条记录",
   removeItemFailed: "移除记录失败。",
+  librarySearchPlaceholder: "搜索标题、链接或站点...",
+  librarySearchClearTitle: "清空搜索",
+  libraryNoMatches: "未找到匹配的记录。",
+  renameFavoriteTitle: "重命名收藏",
+  renameSaveTitle: "保存名称 (Enter)",
+  renameCancelTitle: "取消 (Esc)",
+  renameEmptyError: "收藏名称不能为空。",
+  renameFailed: "重命名收藏失败，请稍后重试。",
   playerTitle: "GhostTV 小电视",
   playerSub: "游戏无边框悬浮 · 鼠标穿透 · 光标靠近自动虚化躲避",
   playClipboardTitlePrefix: "读取剪贴板中的视频链接并立即播放",
@@ -502,6 +520,7 @@ const EN_US: Messages = {
   drawerTabGuide: "Quick Guide",
   anticheatBadge: "Zero-Injection · Anti-Cheat Safe",
   closeDrawer: "Back to Video (Esc)",
+  dismissNoticeTitle: "Dismiss notice",
   quickControlsHeading: "Quick Mouse Controls",
   quickBtnPlayPause: "Play / Pause",
   quickBtnSeekBack: "-10s",
@@ -673,6 +692,14 @@ const EN_US: Messages = {
   removeFavoriteTitle: "Remove favorite",
   removeHistoryTitle: "Remove history item",
   removeItemFailed: "Failed to remove item.",
+  librarySearchPlaceholder: "Filter by title, URL, or site...",
+  librarySearchClearTitle: "Clear search",
+  libraryNoMatches: "No matching items found.",
+  renameFavoriteTitle: "Rename favorite",
+  renameSaveTitle: "Save name (Enter)",
+  renameCancelTitle: "Cancel (Esc)",
+  renameEmptyError: "Favorite title cannot be empty.",
+  renameFailed: "Failed to rename favorite. Please try again.",
   playerTitle: "GhostTV",
   playerSub: "Borderless overlay · Click-through · Auto-fade on hover",
   playClipboardTitlePrefix: "Play video URL from clipboard",

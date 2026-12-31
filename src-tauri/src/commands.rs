@@ -24,7 +24,8 @@ use ghost_core::updater::UpdateCheckInfo;
 use ghost_core::library::{
     clear_history as clear_history_items, pin_favorite as pin_favorite_item,
     remove_favorite_item, remove_history_item as remove_history_entry,
-    toggle_favorite as toggle_favorite_item,
+    rename_favorite as rename_favorite_item, toggle_favorite as toggle_favorite_item,
+    RenameFavoriteError,
 };
 use tauri::{AppHandle, Manager};
 
@@ -335,6 +336,28 @@ pub fn pin_favorite(app: AppHandle, url: String) -> AppStateSnapshot {
         emit_state(&app);
     }
     state.snapshot()
+}
+
+#[tauri::command]
+pub fn rename_favorite(
+    app: AppHandle,
+    url: String,
+    title: String,
+) -> Result<AppStateSnapshot, String> {
+    let locale = locale_of(&app);
+    let state = app.state::<AppState>();
+    let changed = {
+        let mut rt = state.runtime.lock().expect("runtime lock");
+        rename_favorite_item(&mut rt.config.favorites, &url, &title).map_err(|err| match err {
+            RenameFavoriteError::EmptyTitle => i18n::err_empty_favorite_title(locale).to_string(),
+            RenameFavoriteError::NotFound => i18n::err_favorite_missing(locale).to_string(),
+        })?
+    };
+    if changed {
+        state.save_config();
+        emit_state(&app);
+    }
+    Ok(state.snapshot())
 }
 
 #[tauri::command]
