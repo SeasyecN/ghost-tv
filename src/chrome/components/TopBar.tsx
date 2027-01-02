@@ -1,10 +1,17 @@
-import { useState, type FormEvent, type KeyboardEvent, type WheelEvent } from "react";
+import {
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type KeyboardEvent,
+  type WheelEvent,
+} from "react";
 import {
   ArrowLeft,
   EyeOff,
   Ghost,
   HelpCircle,
   Home,
+  Moon,
   Play,
   RotateCw,
   SlidersHorizontal,
@@ -48,14 +55,30 @@ export function formatCompactDisplayUrl(rawUrl: string): string {
 
 interface TopBarProps {
   state: AppStateSnapshot;
+  nowMs: number;
   drawerTab: DrawerTab;
   onOpenDrawerTab: (tab: DrawerTab) => void;
   onStateChange: (snapshot: AppStateSnapshot) => void;
   onNotice: (message: string | null) => void;
 }
 
+export function computeRemainingMinutes(
+  endsAtMs: number | null,
+  nowMs: number = Date.now(),
+): number | null {
+  if (endsAtMs === null || !Number.isFinite(endsAtMs)) {
+    return null;
+  }
+  const diff = endsAtMs - nowMs;
+  if (diff <= 0) {
+    return null;
+  }
+  return Math.max(1, Math.ceil(diff / 60_000));
+}
+
 export function TopBar({
   state,
+  nowMs,
   drawerTab,
   onOpenDrawerTab,
   onStateChange,
@@ -64,6 +87,12 @@ export function TopBar({
   const [urlInput, setUrlInput] = useState("");
   const [editingUrl, setEditingUrl] = useState(false);
   const t = getMessages(state.locale);
+
+  const sleepRemainingMin = computeRemainingMinutes(
+    state.sleepTimerEndsAtMs,
+    nowMs,
+  );
+  const omniboxPlaceholder = t.omniboxPlaceholderFor(state.searchEngine);
 
   const displayedUrl = editingUrl
     ? urlInput
@@ -79,7 +108,7 @@ export function TopBar({
     event.preventDefault();
     onNotice(null);
     try {
-      const resolved = resolveNavigationInput(urlInput);
+      const resolved = resolveNavigationInput(urlInput, state.searchEngine);
       const next = await navigateStage(resolved.url);
       onStateChange(next);
       setEditingUrl(false);
@@ -98,8 +127,14 @@ export function TopBar({
     void updateSettings({ opacity: nextOpacity }).then(onStateChange);
   }
 
+  const topbarStyle = {
+    "--site-accent": state.isLocalStage
+      ? "var(--accent-cyan)"
+      : activeAdapter.accentColor,
+  } as CSSProperties;
+
   return (
-    <header className="topbar" data-tauri-drag-region>
+    <header className="topbar" data-tauri-drag-region style={topbarStyle}>
       <div
         className="drag-brand"
         data-tauri-drag-region
@@ -152,8 +187,8 @@ export function TopBar({
         <input
           className="omnibox-input"
           value={displayedUrl}
-          title={state.isLocalStage ? t.omniboxPlaceholder : state.currentUrl}
-          placeholder={t.omniboxPlaceholder}
+          title={state.isLocalStage ? omniboxPlaceholder : state.currentUrl}
+          placeholder={omniboxPlaceholder}
           onFocus={(e) => {
             setEditingUrl(true);
             setUrlInput(state.isLocalStage ? "" : state.currentUrl);
@@ -223,6 +258,18 @@ export function TopBar({
       >
         <Tv size={14} />
       </button>
+
+      {sleepRemainingMin !== null && (
+        <button
+          type="button"
+          className="sleep-chip"
+          title={t.sleepTimerChipTitle(sleepRemainingMin)}
+          onClick={() => onOpenDrawerTab("settings")}
+        >
+          <Moon size={11} />
+          <span>{sleepRemainingMin}m</span>
+        </button>
+      )}
 
       <button
         type="button"

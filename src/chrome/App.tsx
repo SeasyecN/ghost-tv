@@ -7,6 +7,7 @@ import {
   subscribeAppState,
   updateHotkeys,
 } from "../shared/tauri";
+import { applyDocumentTheme } from "../shared/theme";
 import {
   DEFAULT_APP_STATE,
   type AppStateSnapshot,
@@ -27,6 +28,7 @@ import "./chrome.css";
 
 export function ChromeApp() {
   const [state, setState] = useState<AppStateSnapshot>(DEFAULT_APP_STATE);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("settings");
   const [notice, setNotice] = useState<string | null>(null);
   const [recordingField, setRecordingField] = useState<HotkeyField | null>(
@@ -36,16 +38,33 @@ export function ChromeApp() {
 
   const activeRecordingField = state.drawerOpen ? recordingField : null;
 
+  function applySnapshot(snapshot: AppStateSnapshot) {
+    setNowMs(Date.now());
+    setState(snapshot);
+  }
+
+  useEffect(() => {
+    applyDocumentTheme(state.themeMode);
+  }, [state.themeMode]);
+
+  useEffect(() => {
+    if (state.sleepTimerEndsAtMs === null) {
+      return;
+    }
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [state.sleepTimerEndsAtMs]);
+
   function handleOpenDrawerTab(tab: DrawerTab) {
     setNotice(null);
     if (state.drawerOpen && drawerTab === tab) {
       setRecordingField(null);
-      void setDrawerOpen(false).then(setState);
+      void setDrawerOpen(false).then(applySnapshot);
       return;
     }
     setDrawerTab(tab);
     if (!state.drawerOpen) {
-      void setDrawerOpen(true).then(setState);
+      void setDrawerOpen(true).then(applySnapshot);
     }
   }
 
@@ -53,13 +72,13 @@ export function ChromeApp() {
     let active = true;
     void fetchAppState().then((snapshot) => {
       if (active) {
-        setState(snapshot);
+        applySnapshot(snapshot);
       }
     });
 
     const unlistenPromise = subscribeAppState((snapshot) => {
       if (active) {
-        setState(snapshot);
+        applySnapshot(snapshot);
         if (!snapshot.drawerOpen) {
           setRecordingField(null);
         }
@@ -98,7 +117,7 @@ export function ChromeApp() {
         ...state.hotkeys,
         [targetField]: combo,
       })
-        .then(setState)
+        .then(applySnapshot)
         .catch(() => setNotice(t.saveHotkeyFailed));
     };
     const onBubbleKeyDown = (event: KeyboardEvent) => {
@@ -110,7 +129,7 @@ export function ChromeApp() {
       ) {
         return;
       }
-      void setDrawerOpen(false).then(setState);
+      void setDrawerOpen(false).then(applySnapshot);
     };
     window.addEventListener("keydown", onCaptureKeyDown, true);
     window.addEventListener("keydown", onBubbleKeyDown);
@@ -124,9 +143,10 @@ export function ChromeApp() {
     <div className="chrome-shell">
       <TopBar
         state={state}
+        nowMs={nowMs}
         drawerTab={drawerTab}
         onOpenDrawerTab={handleOpenDrawerTab}
-        onStateChange={setState}
+        onStateChange={applySnapshot}
         onNotice={setNotice}
       />
 
@@ -150,6 +170,8 @@ export function ChromeApp() {
           <div className="ambient-bg drawer-ambient" aria-hidden="true">
             <span className="ambient-orb orb-cyan" />
             <span className="ambient-orb orb-violet" />
+            <span className="ambient-orb orb-prism" />
+            <span className="ambient-sheen" />
           </div>
           <div className="drawer-header">
             <h1 className="drawer-title">
@@ -183,7 +205,7 @@ export function ChromeApp() {
               <button
                 type="button"
                 className="secondary-btn"
-                onClick={() => void setDrawerOpen(false).then(setState)}
+                onClick={() => void setDrawerOpen(false).then(applySnapshot)}
               >
                 {t.closeDrawer}
               </button>
@@ -199,14 +221,15 @@ export function ChromeApp() {
             <>
               <QuickControlsPanel
                 state={state}
-                onStateChange={setState}
+                nowMs={nowMs}
+                onStateChange={applySnapshot}
                 onNotice={setNotice}
               />
 
               <div className="drawer-grid">
                 <OverlaySettingsPanel
                   state={state}
-                  onStateChange={setState}
+                  onStateChange={applySnapshot}
                   onNotice={setNotice}
                 />
                 <HotkeyRecorderPanel
@@ -215,20 +238,20 @@ export function ChromeApp() {
                   hotkeyWarnings={state.hotkeyWarnings}
                   recordingField={activeRecordingField}
                   onRecordingFieldChange={setRecordingField}
-                  onStateChange={setState}
+                  onStateChange={applySnapshot}
                   onNotice={setNotice}
                 />
               </div>
 
               <CompanionPanel
                 state={state}
-                onStateChange={setState}
+                onStateChange={applySnapshot}
                 onNotice={setNotice}
               />
 
               <LibraryPanel
                 state={state}
-                onStateChange={setState}
+                onStateChange={applySnapshot}
                 onNotice={setNotice}
               />
             </>

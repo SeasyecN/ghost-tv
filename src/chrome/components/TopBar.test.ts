@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCompactDisplayUrl } from "./TopBar";
+import { computeRemainingMinutes, formatCompactDisplayUrl } from "./TopBar";
 
 describe("formatCompactDisplayUrl", () => {
   it("strips scheme and www prefix for compact omnibox display", () => {
@@ -26,5 +26,17 @@ describe("formatCompactDisplayUrl", () => {
   it("returns empty string for home or blank input", () => {
     expect(formatCompactDisplayUrl("ghosttv://home")).toBe("");
     expect(formatCompactDisplayUrl("   ")).toBe("");
+  });
+});
+
+describe("computeRemainingMinutes", () => {
+  it("rounds remaining milliseconds up to at least 1 minute while active", () => {
+    const now = 1_700_000_000_000;
+    expect(computeRemainingMinutes(null, now)).toBeNull();
+    expect(computeRemainingMinutes(now, now)).toBeNull();
+    expect(computeRemainingMinutes(now - 1000, now)).toBeNull();
+    expect(computeRemainingMinutes(now + 500, now)).toBe(1);
+    expect(computeRemainingMinutes(now + 61_000, now)).toBe(2);
+    expect(computeRemainingMinutes(now + 30 * 60_000, now)).toBe(30);
   });
 });

@@ -6,8 +6,14 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex-shrink: 0;
   box-shadow: var(--shadow-panel);
+  transition: border-color 180ms ease;
   animation: ghostFadeInUp 320ms var(--ease-out-expo) 80ms both;
+}
+
+.library-panel:hover {
+  border-color: var(--border-hover);
 }
 
 .library-header {
@@ -21,7 +27,11 @@
 .library-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-subtle);
 }
 
 .library-tab {
@@ -40,13 +50,13 @@
 
 .library-tab:hover {
   color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-subtle-hover);
 }
 
 .library-tab.active {
-  color: #e0f2fe;
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.36);
+  color: var(--text-accent);
+  background: var(--accent-soft-bg);
+  border-color: var(--accent-soft-border);
 }
 
 .library-clear-btn {
@@ -63,23 +73,23 @@
 }
 
 .library-clear-btn:hover {
-  color: #fda4af;
-  border-color: rgba(244, 63, 94, 0.45);
-  background: rgba(244, 63, 94, 0.12);
+  color: var(--danger-text);
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
 }
 
 .library-clear-btn.confirm {
-  color: #fecdd3;
-  border-color: rgba(244, 63, 94, 0.65);
-  background: rgba(244, 63, 94, 0.22);
+  color: var(--banner-text);
+  border-color: var(--danger);
+  background: var(--danger-bg);
 }
 
 .library-search-box {
   height: 26px;
   padding: 0 7px;
   border-radius: 7px;
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  background: rgba(9, 12, 20, 0.62);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-input);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -87,8 +97,8 @@
 }
 
 .library-search-box:focus-within {
-  border-color: rgba(56, 189, 248, 0.55);
-  background: rgba(9, 12, 20, 0.88);
+  border-color: var(--border-strong);
+  background: var(--surface-input-focus);
 }
 
 .library-search-icon {
@@ -144,8 +154,8 @@
   height: 22px;
   padding: 0 6px;
   border-radius: 5px;
-  border: 1px solid rgba(56, 189, 248, 0.55);
-  background: rgba(9, 12, 20, 0.9);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-input-focus);
   color: var(--text-primary);
   font-size: 11.5px;
   outline: none;
@@ -157,11 +167,11 @@
 }
 
 .library-icon-btn.rename-confirm {
-  color: #6ee7b7;
+  color: var(--ok-text);
 }
 
 .library-icon-btn.rename-confirm:hover {
-  background: rgba(16, 185, 129, 0.18);
+  background: var(--ok-bg);
 }
 
 .library-row {
@@ -171,13 +181,13 @@
   padding: 4px 6px;
   border-radius: 7px;
   border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--surface-subtle);
   transition: background 140ms ease, border-color 140ms ease, transform 140ms var(--ease-out-expo);
 }
 
 .library-row:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(56, 189, 248, 0.28);
+  background: var(--surface-subtle-hover);
+  border-color: var(--accent-soft-border);
   transform: translate3d(2px, 0, 0);
 }
 
@@ -233,16 +243,20 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: color 120ms ease, background 120ms ease;
+  transition: color 120ms ease, background 120ms ease, transform 100ms ease;
 }
 
 .library-icon-btn:hover {
   color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-subtle-hover);
+}
+
+.library-icon-btn:active {
+  transform: scale(0.92);
 }
 
 .library-icon-btn.fav-active {
-  color: #fbbf24;
+  color: #f59e0b;
 }
 
 .library-icon-btn.pinned {
@@ -250,8 +264,8 @@
 }
 
 .library-icon-btn.danger:hover {
-  color: #fda4af;
-  background: rgba(244, 63, 94, 0.16);
+  color: var(--danger-text);
+  background: var(--danger-bg);
 }
 
 .library-empty {

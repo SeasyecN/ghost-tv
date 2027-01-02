@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   Bookmark,
   Check,
@@ -9,15 +9,19 @@ import {
   KeyRound,
   Puzzle,
   RefreshCw,
+  RotateCcw,
+  Upload,
 } from "lucide-react";
 import { buildOneClickBookmarklet } from "../../adapters/bookmarklet";
 import { SITE_ADAPTERS } from "../../adapters/registry";
 import { getMessages } from "../../shared/i18n";
 import {
   checkForUpdates,
+  exportConfigBackup,
   fetchPairingInfo,
   formatClipboardError,
   formatExtensionInstallError,
+  importConfigBackup,
   installBrowserExtension,
   navigateStage,
   openReleasePage,
@@ -26,8 +30,10 @@ import {
   regeneratePairingToken,
   resetWindowPosition,
 } from "../../shared/tauri";
+import { updateSpotlightVars } from "../../shared/theme";
 import type {
   AppStateSnapshot,
+  BackupImportMode,
   BrowserExtensionTarget,
   UpdateCheckInfo,
 } from "../../shared/types";
@@ -77,6 +83,10 @@ export function CompanionPanel({
     useState<BrowserExtensionTarget | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckInfo | null>(null);
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const importModeRef = useRef<BackupImportMode>("merge");
   const copiedTimerRef = useRef<number | null>(null);
   const pairingTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
@@ -234,13 +244,90 @@ export function CompanionPanel({
     }
   }
 
+  async function handleExportBackup() {
+    onNotice(null);
+    setBackupStatus(null);
+    setBackupBusy(true);
+    try {
+      const json = await exportConfigBackup();
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+      const filename = `ghosttv-backup-${stamp}.json`;
+      const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+      const blobUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = blobUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      if (mountedRef.current) {
+        setBackupStatus(t.backupExportedNotice(filename));
+      }
+    } catch (err) {
+      onNotice(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : t.exportBackupFailed,
+      );
+    } finally {
+      if (mountedRef.current) {
+        setBackupBusy(false);
+      }
+    }
+  }
+
+  function triggerBackupImport(mode: BackupImportMode) {
+    onNotice(null);
+    setBackupStatus(null);
+    importModeRef.current = mode;
+    backupInputRef.current?.click();
+  }
+
+  async function handleBackupFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    onNotice(null);
+    setBackupStatus(null);
+    setBackupBusy(true);
+    try {
+      const rawJson = await file.text();
+      const result = await importConfigBackup(rawJson, importModeRef.current);
+      if (mountedRef.current) {
+        onStateChange(result.snapshot);
+        setBackupStatus(
+          t.importBackupSuccess(result.favoritesCount, result.historyCount),
+        );
+      }
+    } catch (err) {
+      onNotice(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : t.importBackupFailed,
+      );
+    } finally {
+      if (mountedRef.current) {
+        setBackupBusy(false);
+      }
+    }
+  }
+
   return (
     <>
       {state.handoffPortConflict && (
         <div className="warning-box">{t.portConflictWarning}</div>
       )}
 
-      <section className="panel">
+      <section className="panel spotlight-card" onPointerMove={updateSpotlightVars}>
         <div className="panel-heading">{t.companionHeading}</div>
         <div className="drawer-actions">
           <button
@@ -334,7 +421,7 @@ export function CompanionPanel({
         )}
       </section>
 
-      <section className="panel">
+      <section className="panel spotlight-card" onPointerMove={updateSpotlightVars}>
         <div className="panel-heading">{t.adaptersHeading}</div>
         <div className="adapter-pills">
           {SITE_ADAPTERS.filter((adapter) => Boolean(adapter.homeUrl)).map(
@@ -425,6 +512,51 @@ export function CompanionPanel({
               </ul>
             )}
           </div>
+        )}
+
+        <div className="panel-sub-divider" />
+        <div className="backup-header">
+          <span className="panel-heading">{t.backupHeading}</span>
+          <span className="control-sub">{t.backupSub}</span>
+        </div>
+        <input
+          ref={backupInputRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(e) => void handleBackupFileChange(e)}
+        />
+        <div className="drawer-actions">
+          <button
+            type="button"
+            className="secondary-btn"
+            disabled={backupBusy}
+            onClick={() => void handleExportBackup()}
+          >
+            <Download size={13} />
+            {t.exportBackupBtn}
+          </button>
+          <button
+            type="button"
+            className="secondary-btn"
+            disabled={backupBusy}
+            onClick={() => triggerBackupImport("merge")}
+          >
+            <Upload size={13} />
+            {t.importMergeBtn}
+          </button>
+          <button
+            type="button"
+            className="secondary-btn"
+            disabled={backupBusy}
+            onClick={() => triggerBackupImport("replace")}
+          >
+            <RotateCcw size={13} />
+            {t.importReplaceBtn}
+          </button>
+        </div>
+        {backupStatus && (
+          <div className="install-status-box">{backupStatus}</div>
         )}
       </section>
     </>

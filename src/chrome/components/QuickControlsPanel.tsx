@@ -6,6 +6,7 @@ import {
   Ghost,
   Maximize2,
   MessageSquare,
+  Moon,
   Play,
   Rewind,
   RotateCcw,
@@ -19,14 +20,22 @@ import {
   cycleCorner,
   setClickThrough,
   setDrawerOpen,
+  setSleepTimer,
   setWindowSizePreset,
   triggerStageAction,
   updateSettings,
 } from "../../shared/tauri";
-import type { AppStateSnapshot, WindowSizePresetId } from "../../shared/types";
+import { updateSpotlightVars } from "../../shared/theme";
+import type {
+  AppStateSnapshot,
+  SleepTimerAction,
+  WindowSizePresetId,
+} from "../../shared/types";
+import { computeRemainingMinutes } from "./TopBar";
 
 interface QuickControlsPanelProps {
   state: AppStateSnapshot;
+  nowMs: number;
   onStateChange: (snapshot: AppStateSnapshot) => void;
   onNotice?: (message: string | null) => void;
 }
@@ -42,6 +51,14 @@ const SIZE_PRESETS: ReadonlyArray<{
   { id: "xlarge", dims: "960×580", width: 960 },
 ];
 
+const SLEEP_PRESETS: ReadonlyArray<number> = [15, 30, 45, 60, 90];
+
+const SLEEP_ACTIONS: ReadonlyArray<SleepTimerAction> = [
+  "pauseAndHide",
+  "pauseOnly",
+  "quitApp",
+];
+
 function matchActiveSizePreset(width: number): WindowSizePresetId | null {
   for (const preset of SIZE_PRESETS) {
     if (Math.abs(width - preset.width) <= 12) {
@@ -53,6 +70,7 @@ function matchActiveSizePreset(width: number): WindowSizePresetId | null {
 
 export function QuickControlsPanel({
   state,
+  nowMs,
   onStateChange,
   onNotice,
 }: QuickControlsPanelProps) {
@@ -68,6 +86,51 @@ export function QuickControlsPanel({
   }, []);
 
   const activeSizePreset = matchActiveSizePreset(viewportWidth);
+  const sleepRemainingMin = computeRemainingMinutes(
+    state.sleepTimerEndsAtMs,
+    nowMs,
+  );
+
+  const sleepActionLabel = (action: SleepTimerAction): string => {
+    switch (action) {
+      case "pauseAndHide":
+        return t.sleepTimerActionPauseHide;
+      case "pauseOnly":
+        return t.sleepTimerActionPauseOnly;
+      case "quitApp":
+        return t.sleepTimerActionQuit;
+    }
+  };
+
+  function handleSleepPreset(minutes: number) {
+    onNotice?.(null);
+    void setSleepTimer(minutes, state.sleepTimerAction)
+      .then(onStateChange)
+      .catch((err) => {
+        onNotice?.(
+          typeof err === "string"
+            ? err
+            : err instanceof Error
+              ? err.message
+              : t.sleepTimerFailed,
+        );
+      });
+  }
+
+  function handleSleepAction(action: SleepTimerAction) {
+    onNotice?.(null);
+    void setSleepTimer(null, action)
+      .then(onStateChange)
+      .catch((err) => {
+        onNotice?.(
+          typeof err === "string"
+            ? err
+            : err instanceof Error
+              ? err.message
+              : t.sleepTimerFailed,
+        );
+      });
+  }
 
   const sizeLabel = (id: WindowSizePresetId): string => {
     switch (id) {
@@ -96,7 +159,10 @@ export function QuickControlsPanel({
   }
 
   return (
-    <section className="panel quick-controls-panel">
+    <section
+      className="panel quick-controls-panel spotlight-card"
+      onPointerMove={updateSpotlightVars}
+    >
       <div className="panel-heading">{t.quickControlsHeading}</div>
       <div className="quick-controls-grid">
         <button
@@ -242,6 +308,52 @@ export function QuickControlsPanel({
             >
               <span>{sizeLabel(preset.id)}</span>
               <span className="size-dims">{preset.dims}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="sleep-timer-section">
+        <div className="sleep-timer-top">
+          <span className="size-preset-label">
+            <Moon size={11} />
+            {t.sleepTimerLabel}
+            {sleepRemainingMin !== null && (
+              <span className="sleep-remaining-badge">
+                <span className="sleep-pulse-dot" aria-hidden="true" />
+                {t.sleepTimerRemaining(sleepRemainingMin)}
+              </span>
+            )}
+          </span>
+          <div className="sleep-action-pills" role="group" aria-label={t.sleepTimerLabel}>
+            {SLEEP_ACTIONS.map((action) => (
+              <button
+                type="button"
+                key={action}
+                className={`adapter-pill sleep-action-pill ${state.sleepTimerAction === action ? "active" : ""}`}
+                onClick={() => handleSleepAction(action)}
+              >
+                {sleepActionLabel(action)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="sleep-preset-pills">
+          <button
+            type="button"
+            className={`adapter-pill size-preset-pill ${sleepRemainingMin === null ? "active" : ""}`}
+            onClick={() => handleSleepPreset(0)}
+          >
+            {t.sleepTimerOff}
+          </button>
+          {SLEEP_PRESETS.map((mins) => (
+            <button
+              type="button"
+              key={mins}
+              className="adapter-pill size-preset-pill"
+              onClick={() => handleSleepPreset(mins)}
+            >
+              {mins}m
             </button>
           ))}
         </div>

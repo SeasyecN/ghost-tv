@@ -1,5 +1,6 @@
 import { BookOpen, SlidersHorizontal } from "lucide-react";
 import { getMessages } from "../../shared/i18n";
+import { updateSpotlightVars } from "../../shared/theme";
 import type { AppStateSnapshot } from "../../shared/types";
 
 interface QuickGuidePanelProps {
@@ -35,19 +36,19 @@ export function QuickGuidePanel({
       </div>
 
       <div className="guide-steps">
-        <div className="guide-card">
+        <div className="guide-card spotlight-card" onPointerMove={updateSpotlightVars}>
           <div className="guide-step-title">{t.guideStep1Title}</div>
           <p className="guide-step-desc">{t.guideStep1Desc}</p>
         </div>
-        <div className="guide-card">
+        <div className="guide-card spotlight-card" onPointerMove={updateSpotlightVars}>
           <div className="guide-step-title">{t.guideStep2Title}</div>
           <p className="guide-step-desc">{t.guideStep2Desc}</p>
         </div>
-        <div className="guide-card">
+        <div className="guide-card spotlight-card" onPointerMove={updateSpotlightVars}>
           <div className="guide-step-title">{t.guideStep3Title}</div>
           <p className="guide-step-desc">{t.guideStep3Desc}</p>
         </div>
-        <div className="guide-card">
+        <div className="guide-card spotlight-card" onPointerMove={updateSpotlightVars}>
           <div className="guide-step-title">{t.guideStep4Title}</div>
           <p className="guide-step-desc">
             {t.guideStep4DescPrefix}

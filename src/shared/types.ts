@@ -20,6 +20,14 @@ export interface HotkeyMap {
 
 export type HotkeyField = keyof HotkeyMap;
 
+export type SearchEngineId = "bilibili" | "youtube" | "twitch";
+
+export type ThemeMode = "system" | "dark" | "light";
+
+export type SleepTimerAction = "pauseAndHide" | "pauseOnly" | "quitApp";
+
+export type BackupImportMode = "merge" | "replace";
+
 export interface LibraryItem {
   url: string;
   title: string;
@@ -38,9 +46,12 @@ export interface AppStateSnapshot {
   rememberClickThrough: boolean;
   autostart: boolean;
   locale: AppLocale;
+  themeMode: ThemeMode;
+  searchEngine: SearchEngineId;
   pureMode: boolean;
   memorySaver: boolean;
   cursorDodge: boolean;
+  dodgePaddingPx: number;
   restoreGameFocus: boolean;
   edgeSnap: boolean;
   minimizeToTray: boolean;
@@ -49,9 +60,17 @@ export interface AppStateSnapshot {
   visible: boolean;
   opacity: number;
   dodgeOpacity: number;
+  sleepTimerEndsAtMs: number | null;
+  sleepTimerAction: SleepTimerAction;
   hotkeys: HotkeyMap;
   hotkeyWarnings: string[];
   handoffPortConflict: boolean;
+}
+
+export interface ImportBackupResult {
+  snapshot: AppStateSnapshot;
+  favoritesCount: number;
+  historyCount: number;
 }
 
 export interface PairingInfo {
@@ -82,10 +101,13 @@ export interface MonitorInfo {
 export interface SettingsPatch {
   opacity?: number;
   dodgeOpacity?: number;
+  dodgePaddingPx?: number;
   cursorDodge?: boolean;
   restoreGameFocus?: boolean;
   rememberClickThrough?: boolean;
   locale?: AppLocale;
+  themeMode?: ThemeMode;
+  searchEngine?: SearchEngineId;
   pureMode?: boolean;
   memorySaver?: boolean;
   edgeSnap?: boolean;
@@ -147,9 +169,12 @@ export const DEFAULT_APP_STATE: AppStateSnapshot = {
   rememberClickThrough: false,
   autostart: false,
   locale: "zh-CN",
+  themeMode: "system",
+  searchEngine: "bilibili",
   pureMode: true,
   memorySaver: true,
   cursorDodge: true,
+  dodgePaddingPx: 16,
   restoreGameFocus: true,
   edgeSnap: true,
   minimizeToTray: true,
@@ -158,6 +183,8 @@ export const DEFAULT_APP_STATE: AppStateSnapshot = {
   visible: true,
   opacity: 0.92,
   dodgeOpacity: 0.1,
+  sleepTimerEndsAtMs: null,
+  sleepTimerAction: "pauseAndHide",
   hotkeys: { ...DEFAULT_HOTKEYS },
   hotkeyWarnings: [],
   handoffPortConflict: false,

@@ -6,19 +6,57 @@
     <title>GhostTV Companion</title>
     <style>
       :root {
+        color-scheme: dark;
         --bg-deep: #090c14;
-        --bg-surface: #111625;
-        --bg-elevated: #182035;
+        --bg-surface: rgba(17, 22, 37, 0.78);
+        --bg-elevated: rgba(24, 32, 53, 0.85);
+        --bg-elevated-hover: rgba(30, 41, 68, 0.95);
+        --bg-input: rgba(9, 12, 20, 0.9);
         --border-subtle: rgba(148, 163, 184, 0.18);
+        --border-hover: rgba(148, 163, 184, 0.3);
         --border-strong: rgba(56, 189, 248, 0.48);
         --text-primary: #f1f5f9;
         --text-secondary: #94a3b8;
         --text-muted: #64748b;
         --accent-cyan: #38bdf8;
         --accent-violet: #a855f7;
+        --badge-bg: rgba(56, 189, 248, 0.12);
+        --badge-border: rgba(56, 189, 248, 0.28);
+        --dot-grid: rgba(148, 163, 184, 0.08);
+        --orb-a: rgba(56, 189, 248, 0.16);
+        --orb-b: rgba(168, 85, 247, 0.16);
+        --code-bg: rgba(148, 163, 184, 0.12);
         --warn: #fbbf24;
         --danger: #f43f5e;
         --ok: #34d399;
+      }
+
+      @media (prefers-color-scheme: light) {
+        :root {
+          color-scheme: light;
+          --bg-deep: #f2f5fb;
+          --bg-surface: rgba(255, 255, 255, 0.86);
+          --bg-elevated: rgba(255, 255, 255, 0.92);
+          --bg-elevated-hover: #ffffff;
+          --bg-input: #ffffff;
+          --border-subtle: rgba(15, 23, 42, 0.12);
+          --border-hover: rgba(15, 23, 42, 0.24);
+          --border-strong: rgba(2, 132, 199, 0.48);
+          --text-primary: #0f172a;
+          --text-secondary: #475569;
+          --text-muted: #64748b;
+          --accent-cyan: #0284c7;
+          --accent-violet: #7c3aed;
+          --badge-bg: rgba(2, 132, 199, 0.1);
+          --badge-border: rgba(2, 132, 199, 0.3);
+          --dot-grid: rgba(15, 23, 42, 0.05);
+          --orb-a: rgba(56, 189, 248, 0.22);
+          --orb-b: rgba(168, 85, 247, 0.16);
+          --code-bg: rgba(15, 23, 42, 0.07);
+          --warn: #b45309;
+          --danger: #e11d48;
+          --ok: #047857;
+        }
       }
 
       * {
@@ -40,9 +78,9 @@
         max-width: 100%;
         overflow-x: hidden;
         background-color: var(--bg-deep);
-        background-image: radial-gradient(circle at top right, rgba(56, 189, 248, 0.16), transparent 55%),
-          radial-gradient(circle at bottom left, rgba(168, 85, 247, 0.16), transparent 55%),
-          radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+        background-image: radial-gradient(circle at top right, var(--orb-a), transparent 55%),
+          radial-gradient(circle at bottom left, var(--orb-b), transparent 55%),
+          radial-gradient(var(--dot-grid) 1px, transparent 1px);
         background-size: 100% 100%, 100% 100%, 18px 18px;
         color: var(--text-primary);
         font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -121,8 +159,8 @@
         font-size: 10px;
         font-weight: 600;
         color: var(--accent-cyan);
-        background: rgba(56, 189, 248, 0.12);
-        border: 1px solid rgba(56, 189, 248, 0.28);
+        background: var(--badge-bg);
+        border: 1px solid var(--badge-border);
         border-radius: 999px;
         padding: 2px 7px;
       }
@@ -199,12 +237,12 @@
 
       .btn-secondary {
         color: var(--text-primary);
-        background: rgba(24, 32, 53, 0.85);
+        background: var(--bg-elevated);
         border: 1px solid var(--border-subtle);
       }
 
       .btn-secondary:hover {
-        background: rgba(30, 41, 68, 0.95);
+        background: var(--bg-elevated-hover);
         border-color: var(--border-strong);
       }
 
@@ -215,7 +253,7 @@
         font-size: 11px;
         font-weight: 600;
         color: var(--text-primary);
-        background: rgba(30, 41, 68, 0.85);
+        background: var(--bg-elevated);
         border: 1px solid var(--border-subtle);
         cursor: pointer;
       }
@@ -230,7 +268,7 @@
         gap: 8px;
         padding: 8px 10px;
         border-radius: 8px;
-        background: rgba(17, 22, 37, 0.78);
+        background: var(--bg-surface);
         border: 1px solid var(--border-subtle);
         font-size: 12px;
         color: var(--text-secondary);
@@ -239,7 +277,7 @@
 
       .option-row:hover {
         color: var(--text-primary);
-        border-color: rgba(148, 163, 184, 0.3);
+        border-color: var(--border-hover);
       }
 
       .option-row input[type="checkbox"] {
@@ -275,7 +313,7 @@
       .pair-box {
         border-radius: 8px;
         padding: 8px 10px;
-        background: rgba(17, 22, 37, 0.78);
+        background: var(--bg-surface);
         border: 1px solid var(--border-subtle);
         display: flex;
         flex-direction: column;
@@ -323,7 +361,7 @@
         padding: 6px 8px;
         border-radius: 6px;
         border: 1px solid var(--border-subtle);
-        background: rgba(9, 12, 20, 0.9);
+        background: var(--bg-input);
         color: var(--text-primary);
         font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
         font-size: 10.5px;
@@ -382,7 +420,7 @@
         color: var(--text-secondary);
         font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
         font-size: 10.5px;
-        background: rgba(148, 163, 184, 0.12);
+        background: var(--code-bg);
         padding: 1px 4px;
         border-radius: 4px;
       }

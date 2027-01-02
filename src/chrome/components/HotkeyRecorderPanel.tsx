@@ -6,6 +6,7 @@ import {
 } from "../../shared/hotkeyPresets";
 import { getMessages, type AppLocale } from "../../shared/i18n";
 import { resetHotkeys, updateHotkeys } from "../../shared/tauri";
+import { updateSpotlightVars } from "../../shared/theme";
 import type {
   AppStateSnapshot,
   HotkeyField,
@@ -218,7 +219,7 @@ export function HotkeyRecorderPanel({
   }
 
   return (
-    <section className="panel">
+    <section className="panel spotlight-card" onPointerMove={updateSpotlightVars}>
       <div className="panel-heading-row">
         <div className="panel-heading">{t.hotkeysHeading}</div>
         <button

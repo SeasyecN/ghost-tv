@@ -1,4 +1,5 @@
 export type AppLocale = "zh-CN" | "en-US";
+export type SearchEngineLocaleKey = "bilibili" | "youtube" | "twitch";
 
 export interface Messages {
   readonly localeName: string;
@@ -8,6 +9,7 @@ export interface Messages {
   readonly homeLocalVideo: string;
   readonly currentAdapter: string;
   readonly omniboxPlaceholder: string;
+  readonly omniboxPlaceholderFor: (engine: SearchEngineLocaleKey) => string;
   readonly openUrlFailed: string;
   readonly favoritePage: string;
   readonly unfavoritePage: string;
@@ -50,6 +52,14 @@ export interface Messages {
   readonly sizePresetLarge: string;
   readonly sizePresetXLarge: string;
   readonly resizeWindowFailed: string;
+  readonly sleepTimerLabel: string;
+  readonly sleepTimerOff: string;
+  readonly sleepTimerActionPauseHide: string;
+  readonly sleepTimerActionPauseOnly: string;
+  readonly sleepTimerActionQuit: string;
+  readonly sleepTimerRemaining: (minutes: number) => string;
+  readonly sleepTimerChipTitle: (minutes: number) => string;
+  readonly sleepTimerFailed: string;
   readonly quickBrowseLoginTip: string;
   readonly opacityDownBtn: string;
   readonly opacityUpBtn: string;
@@ -77,11 +87,22 @@ export interface Messages {
   readonly overlaySection: string;
   readonly languageLabel: string;
   readonly languageSub: string;
+  readonly themeLabel: string;
+  readonly themeSub: string;
+  readonly themeSystem: string;
+  readonly themeDark: string;
+  readonly themeLight: string;
+  readonly searchEngineLabel: string;
+  readonly searchEngineSub: string;
+  readonly searchEngineBilibili: string;
+  readonly searchEngineYouTube: string;
+  readonly searchEngineTwitch: string;
   readonly windowOpacity: string;
   readonly cursorDodgeLabel: string;
   readonly cursorDodgeSub: string;
   readonly cursorDodgeAria: string;
   readonly dodgeOpacityLabel: string;
+  readonly dodgePaddingLabel: string;
   readonly restoreFocusLabel: string;
   readonly restoreFocusSub: string;
   readonly restoreFocusAria: string;
@@ -176,6 +197,15 @@ export interface Messages {
   readonly openReleasePageBtn: string;
   readonly checkUpdatesFailed: string;
   readonly openReleaseFailed: string;
+  readonly backupHeading: string;
+  readonly backupSub: string;
+  readonly exportBackupBtn: string;
+  readonly importMergeBtn: string;
+  readonly importReplaceBtn: string;
+  readonly backupExportedNotice: (filename: string) => string;
+  readonly exportBackupFailed: string;
+  readonly importBackupSuccess: (favorites: number, history: number) => string;
+  readonly importBackupFailed: string;
   readonly historyTab: string;
   readonly favoritesTab: string;
   readonly confirmClearBtn: string;
@@ -214,6 +244,19 @@ export interface Messages {
   readonly siteDescDefault: string;
   readonly localVideoTitle: string;
   readonly localVideoDesc: string;
+  readonly localPlaylistBtn: string;
+  readonly localPrevBtn: string;
+  readonly localNextBtn: string;
+  readonly localSubtitleBtn: string;
+  readonly localSubtitleOn: string;
+  readonly localSubtitleOff: string;
+  readonly localSubtitleLoaded: (name: string) => string;
+  readonly localSubtitleLoadFailed: string;
+  readonly localAddFilesBtn: string;
+  readonly localRemoveTrackTitle: string;
+  readonly localNoPlayableDrop: string;
+  readonly localDropHintTitle: string;
+  readonly localDropHintSub: string;
   readonly extraSitesLabel: string;
   readonly selfHostedSuffix: string;
   readonly selfHostedTitlePrefix: string;
@@ -249,6 +292,12 @@ const ZH_CN: Messages = {
   homeLocalVideo: "首页 / 本地视频",
   currentAdapter: "当前适配器：",
   omniboxPlaceholder: "粘贴链接 / BV号 / 搜 B站...",
+  omniboxPlaceholderFor: (engine) =>
+    engine === "youtube"
+      ? "粘贴链接 / BV号 / 搜 YouTube (yt:/tw:/b:)..."
+      : engine === "twitch"
+        ? "粘贴链接 / BV号 / 搜 Twitch (yt:/tw:/b:)..."
+        : "粘贴链接 / BV号 / 搜 B站 (yt:/tw:)...",
   openUrlFailed: "无法打开该地址。",
   favoritePage: "收藏当前页面",
   unfavoritePage: "取消收藏当前页面",
@@ -291,6 +340,14 @@ const ZH_CN: Messages = {
   sizePresetLarge: "中大",
   sizePresetXLarge: "宽屏",
   resizeWindowFailed: "调整窗口尺寸失败，请稍后重试。",
+  sleepTimerLabel: "睡眠定时：",
+  sleepTimerOff: "关闭",
+  sleepTimerActionPauseHide: "暂停并隐身",
+  sleepTimerActionPauseOnly: "仅暂停",
+  sleepTimerActionQuit: "退出应用",
+  sleepTimerRemaining: (m) => `剩余约 ${m} 分钟`,
+  sleepTimerChipTitle: (m) => `睡眠定时运行中（剩余约 ${m} 分钟），点击管理`,
+  sleepTimerFailed: "设置睡眠定时失败，请稍后重试。",
   quickBrowseLoginTip:
     "直播显示标清或需要登录？点击「切浏览模式」即可显示网页登录按钮，登录一次后自动记住高画质。",
   opacityDownBtn: "-10%",
@@ -323,11 +380,22 @@ const ZH_CN: Messages = {
   overlaySection: "悬浮与幽灵躲避",
   languageLabel: "界面语言",
   languageSub: "同步切换控制中心、首页、托盘与提示文案",
+  themeLabel: "外观主题",
+  themeSub: "自动跟随 Windows 系统深浅主题，或手动锁定",
+  themeSystem: "跟随系统",
+  themeDark: "曜石深色",
+  themeLight: "柔雾浅色",
+  searchEngineLabel: "默认搜索源",
+  searchEngineSub: "地址栏直接输关键词时使用（也支持 b: / yt: / tw: 前缀）",
+  searchEngineBilibili: "B站",
+  searchEngineYouTube: "YouTube",
+  searchEngineTwitch: "Twitch",
   windowOpacity: "窗口透明度",
   cursorDodgeLabel: "光标靠近自动虚化躲避",
   cursorDodgeSub: "穿透模式下鼠标移入画面自动变极淡",
   cursorDodgeAria: "切换光标自动躲避",
   dodgeOpacityLabel: "躲避时透明底限",
+  dodgePaddingLabel: "躲避触发边距",
   restoreFocusLabel: "解锁唤出鼠标，重锁回游戏",
   restoreFocusSub: "FPS/3D 锁视角下，解锁穿透自动切出鼠标，重新锁定免 Alt+Tab 回到游戏",
   restoreFocusAria: "切换解锁唤出鼠标与重锁回游戏",
@@ -425,6 +493,16 @@ const ZH_CN: Messages = {
   openReleasePageBtn: "前往 GitHub 下载",
   checkUpdatesFailed: "检查更新失败，请检查网络后重试。",
   openReleaseFailed: "打开下载页面失败，请手动访问 GitHub Releases。",
+  backupHeading: "配置与收藏备份（JSON）",
+  backupSub: "安全导出/迁移设置、15 组热键与收藏历史（绝不含配对码与 Cookie）",
+  exportBackupBtn: "导出配置备份",
+  importMergeBtn: "合并导入备份",
+  importReplaceBtn: "覆盖恢复备份",
+  backupExportedNotice: (filename) => `已导出配置备份：${filename}`,
+  exportBackupFailed: "导出配置备份失败，请稍后重试。",
+  importBackupSuccess: (favorites, history) =>
+    `已导入配置备份（当前共 ${favorites} 条收藏、${history} 条观看历史）。`,
+  importBackupFailed: "导入配置备份失败，请确认 JSON 备份文件完整有效。",
   historyTab: "最近观看",
   favoritesTab: "快捷收藏",
   confirmClearBtn: "再次点击确认清空",
@@ -462,7 +540,20 @@ const ZH_CN: Messages = {
   siteDescTwitch: "隐藏侧栏聊天 · 极简游戏直播小窗",
   siteDescDefault: "自动适配纯视频悬浮",
   localVideoTitle: "本地视频",
-  localVideoDesc: "点击选择或直接拖入 MP4 / WebM / MKV",
+  localVideoDesc: "支持多选或拖入 MP4 / WebM / MKV 及 .srt / .vtt 字幕",
+  localPlaylistBtn: "播放列表",
+  localPrevBtn: "上一集",
+  localNextBtn: "下一集",
+  localSubtitleBtn: "外挂字幕",
+  localSubtitleOn: "字幕开",
+  localSubtitleOff: "字幕关",
+  localSubtitleLoaded: (name) => `已载入字幕：${name}`,
+  localSubtitleLoadFailed: "读取字幕文件失败，请确认其为 UTF-8 编码的 .srt 或 .vtt 文件。",
+  localAddFilesBtn: "添加视频 / 字幕",
+  localRemoveTrackTitle: "从播放列表移除",
+  localNoPlayableDrop: "请拖入视频文件（MP4 / WebM / MKV / MOV）或外挂字幕（.srt / .vtt）。",
+  localDropHintTitle: "松开即可播放或加载字幕",
+  localDropHintSub: "支持多选视频队列（MP4 / WebM / MKV / MOV）与 .srt / .vtt 字幕",
   extraSitesLabel: "更多站点",
   selfHostedSuffix: "（地址栏输入）",
   selfHostedTitlePrefix: "请在上方地址栏直接输入自建 ",
@@ -499,6 +590,12 @@ const EN_US: Messages = {
   homeLocalVideo: "Home / Local Video",
   currentAdapter: "Adapter: ",
   omniboxPlaceholder: "Paste URL / BV ID / search Bilibili...",
+  omniboxPlaceholderFor: (engine) =>
+    engine === "youtube"
+      ? "Paste URL / BV ID / search YouTube (b:/yt:/tw:)..."
+      : engine === "twitch"
+        ? "Paste URL / BV ID / search Twitch (b:/yt:/tw:)..."
+        : "Paste URL / BV ID / search Bilibili (yt:/tw:)...",
   openUrlFailed: "Unable to open that URL.",
   favoritePage: "Add to favorites",
   unfavoritePage: "Remove from favorites",
@@ -541,6 +638,14 @@ const EN_US: Messages = {
   sizePresetLarge: "Large",
   sizePresetXLarge: "Cinema",
   resizeWindowFailed: "Failed to resize window. Please try again.",
+  sleepTimerLabel: "Sleep Timer:",
+  sleepTimerOff: "Off",
+  sleepTimerActionPauseHide: "Pause & Hide",
+  sleepTimerActionPauseOnly: "Pause Only",
+  sleepTimerActionQuit: "Quit App",
+  sleepTimerRemaining: (m) => `~${m}m left`,
+  sleepTimerChipTitle: (m) => `Sleep timer active (~${m}m left) · Click to manage`,
+  sleepTimerFailed: "Failed to update sleep timer. Please try again.",
   quickBrowseLoginTip:
     "Stuck on SD quality or need to sign in? Switch to Browse Mode to reveal the site's login button — your session persists automatically.",
   opacityDownBtn: "-10%",
@@ -574,11 +679,22 @@ const EN_US: Messages = {
   overlaySection: "Overlay & Ghost Dodge",
   languageLabel: "Language",
   languageSub: "Updates UI, home screen, tray menu, and OSD toasts",
+  themeLabel: "Appearance",
+  themeSub: "Automatically adapts to Windows light/dark theme or locks a palette",
+  themeSystem: "System",
+  themeDark: "Obsidian",
+  themeLight: "Daylight",
+  searchEngineLabel: "Default Search",
+  searchEngineSub: "Used for omnibox keywords (also supports b: / yt: / tw: prefixes)",
+  searchEngineBilibili: "Bilibili",
+  searchEngineYouTube: "YouTube",
+  searchEngineTwitch: "Twitch",
   windowOpacity: "Window Opacity",
   cursorDodgeLabel: "Auto-fade on cursor hover",
   cursorDodgeSub: "Smoothly fades out when your cursor nears the window while locked",
   cursorDodgeAria: "Toggle cursor auto-dodge",
   dodgeOpacityLabel: "Hover Fade Floor",
+  dodgePaddingLabel: "Hover Trigger Margin",
   restoreFocusLabel: "Unlock cursor, re-lock back to game",
   restoreFocusSub: "In FPS/3D locked-camera games, unlocking shows the cursor and re-locking returns focus",
   restoreFocusAria: "Toggle focus restore on unlock/re-lock",
@@ -676,6 +792,16 @@ const EN_US: Messages = {
   openReleasePageBtn: "Download on GitHub",
   checkUpdatesFailed: "Failed to check for updates. Check your network and try again.",
   openReleaseFailed: "Failed to open release page. Open GitHub Releases manually.",
+  backupHeading: "Config & Library Backup (JSON)",
+  backupSub: "Export or restore settings, 15 hotkeys, and favorites/history (excludes pairing tokens & cookies)",
+  exportBackupBtn: "Export Backup",
+  importMergeBtn: "Merge Import",
+  importReplaceBtn: "Replace Import",
+  backupExportedNotice: (filename) => `Backup exported: ${filename}`,
+  exportBackupFailed: "Failed to export backup. Please try again.",
+  importBackupSuccess: (favorites, history) =>
+    `Backup imported (${favorites} favorites, ${history} history items).`,
+  importBackupFailed: "Failed to import backup. Check that the JSON file is valid.",
   historyTab: "Recent",
   favoritesTab: "Favorites",
   confirmClearBtn: "Click again to clear",
@@ -713,7 +839,20 @@ const EN_US: Messages = {
   siteDescTwitch: "Chat hidden · Minimal live stream overlay",
   siteDescDefault: "Auto pure-view floating player",
   localVideoTitle: "Local Video",
-  localVideoDesc: "Click to pick or drag & drop MP4 / WebM / MKV",
+  localVideoDesc: "Pick or drop multiple MP4 / WebM / MKV videos & .srt / .vtt subtitles",
+  localPlaylistBtn: "Playlist",
+  localPrevBtn: "Previous",
+  localNextBtn: "Next",
+  localSubtitleBtn: "Subtitles",
+  localSubtitleOn: "CC On",
+  localSubtitleOff: "CC Off",
+  localSubtitleLoaded: (name) => `Subtitles loaded: ${name}`,
+  localSubtitleLoadFailed: "Failed to read subtitle file. Ensure it is UTF-8 .srt or .vtt.",
+  localAddFilesBtn: "Add Videos / Subtitles",
+  localRemoveTrackTitle: "Remove from playlist",
+  localNoPlayableDrop: "Drop video files (MP4 / WebM / MKV / MOV) or subtitle files (.srt / .vtt).",
+  localDropHintTitle: "Release to Play or Load Subtitles",
+  localDropHintSub: "Supports multi-video playlists (MP4 / WebM / MKV / MOV) and .srt / .vtt tracks",
   extraSitesLabel: "More Sites",
   selfHostedSuffix: " (enter URL)",
   selfHostedTitlePrefix: "Enter your self-hosted ",

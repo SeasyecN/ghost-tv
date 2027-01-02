@@ -6,12 +6,15 @@ import {
   DEFAULT_APP_STATE,
   DEFAULT_HOTKEYS,
   type AppStateSnapshot,
+  type BackupImportMode,
   type BrowserExtensionTarget,
   type ExtensionInstallResult,
   type HotkeyMap,
+  type ImportBackupResult,
   type MonitorInfo,
   type PairingInfo,
   type SettingsPatch,
+  type SleepTimerAction,
   type StageMediaAction,
   type UpdateCheckInfo,
   type WindowSizePresetId,
@@ -302,6 +305,106 @@ export async function openReleasePage(url?: string): Promise<void> {
     return;
   }
   await invoke("open_release_page", { url: url ?? null });
+}
+
+export async function setSleepTimer(
+  minutes: number | null,
+  action?: SleepTimerAction,
+): Promise<AppStateSnapshot> {
+  if (!isTauriRuntime()) {
+    const nextAction = action ?? previewState.sleepTimerAction;
+    const nextEndsAt =
+      minutes === null
+        ? action
+          ? previewState.sleepTimerEndsAtMs
+          : null
+        : minutes <= 0
+          ? null
+          : Date.now() + minutes * 60_000;
+    previewState = {
+      ...previewState,
+      sleepTimerAction: nextAction,
+      sleepTimerEndsAtMs: nextEndsAt,
+    };
+    return { ...previewState };
+  }
+  return invoke<AppStateSnapshot>("set_sleep_timer", {
+    minutes,
+    action: action ?? null,
+  });
+}
+
+export async function exportConfigBackup(): Promise<string> {
+  if (!isTauriRuntime()) {
+    return JSON.stringify(
+      {
+        format: "ghosttv-config-backup",
+        schemaVersion: 1,
+        appVersion: previewState.appVersion,
+        exportedAt: Math.floor(Date.now() / 1000),
+        config: {
+          opacity: previewState.opacity,
+          dodgeOpacity: previewState.dodgeOpacity,
+          dodgePaddingPx: previewState.dodgePaddingPx,
+          cursorDodge: previewState.cursorDodge,
+          pureMode: previewState.pureMode,
+          memorySaver: previewState.memorySaver,
+          edgeSnap: previewState.edgeSnap,
+          minimizeToTray: previewState.minimizeToTray,
+          bossPauseMedia: previewState.bossPauseMedia,
+          restoreGameFocus: previewState.restoreGameFocus,
+          rememberClickThrough: previewState.rememberClickThrough,
+          locale: previewState.locale,
+          themeMode: previewState.themeMode,
+          searchEngine: previewState.searchEngine,
+          lastUrl: previewState.lastUrl,
+          history: previewState.history,
+          favorites: previewState.favorites,
+          hotkeys: previewState.hotkeys,
+        },
+      },
+      null,
+      2,
+    );
+  }
+  return invoke<string>("export_config_backup");
+}
+
+export async function importConfigBackup(
+  rawJson: string,
+  mode: BackupImportMode = "merge",
+): Promise<ImportBackupResult> {
+  if (!isTauriRuntime()) {
+    const parsed = JSON.parse(rawJson) as {
+      format?: string;
+      schemaVersion?: number;
+      config?: Partial<AppStateSnapshot>;
+    };
+    if (parsed.format !== "ghosttv-config-backup" || parsed.schemaVersion !== 1 || !parsed.config) {
+      throw new Error(getMessages(previewState.locale).importBackupFailed);
+    }
+    previewState = {
+      ...previewState,
+      ...parsed.config,
+      favorites:
+        mode === "replace"
+          ? (parsed.config.favorites ?? [])
+          : [...previewState.favorites, ...(parsed.config.favorites ?? [])],
+      history:
+        mode === "replace"
+          ? (parsed.config.history ?? [])
+          : [...previewState.history, ...(parsed.config.history ?? [])],
+    };
+    return {
+      snapshot: { ...previewState },
+      favoritesCount: previewState.favorites.length,
+      historyCount: previewState.history.length,
+    };
+  }
+  return invoke<ImportBackupResult>("import_config_backup", {
+    rawJson,
+    mode,
+  });
 }
 
 export async function fetchMonitors(): Promise<MonitorInfo[]> {
