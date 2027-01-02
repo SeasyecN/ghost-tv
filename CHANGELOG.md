@@ -2,6 +2,16 @@
 
 All notable changes to **GhostTV** are documented in this file.
 
+## v0.8.0 (2027-01-02)
+
+### 亮点摘要 / Highlights
+- **零轮询睡眠定时器（支持穿透锁定态托盘操控）**：新增纯 Rust 域模块 `ghost-core::sleep_timer`（`1–480` 分钟校验与 `pauseAndHide` / `pauseOnly` / `quitApp` 三种动作）及基于 `Mutex + Condvar` 的零轮询后台调度器（未启用时 0% CPU 与 0 唤醒，到期调用 `window.__GHOST_TV__.pauseOnly()` 避免次日唤出误自动续播）；控制中心与系统托盘同步新增「睡眠定时」控制（`15m / 30m / 45m / 60m / 90m`），顶栏在定时激活期展示零动效倒计时徽章并与控制中心共享时钟消除偏移。
+- **配置与收藏安全备份（JSON 导出 / 合并导入 / 覆盖恢复）**：新增纯 Rust 版本化备份模块 `ghost-core::backup`（`ghosttv-config-backup` v1 契约、`256 KB` 上限、严格剔除配对码/Cookie/注册表自启与瞬时锁态）及 `export_config_backup` / `import_config_backup` IPC，支持保留现有收藏与自定义名称的「合并导入」及「覆盖恢复」，导入后主线程原子重注册热键并同步语言、托盘、主题与悬浮配置。
+- **Omnibox 多搜索源切换 + 快捷前缀 + 光标躲避触发边距**：`GhostConfig` 新增向后兼容的 `searchEngine`（`bilibili` / `youtube` / `twitch`），地址栏与首页输入框支持按默认搜索源路由及 `b:` / `yt:` / `tw:` 行内直搜前缀；控制中心开放 `dodgePaddingPx`（`0–64 px`）滑块微调光标躲避灵敏边距。
+- **本地多集播放列表队列 + 外挂 `.srt` / `.vtt` 字幕**：本地播放器支持多选或拖入多个视频自动按自然数字排序（如 `EP2` 在 `EP10` 前）、自动连播、上下集切换、右上角悬浮播放列表抽屉（不遮挡底部播放条）与精确 `ObjectURL` 回收；支持同批或随时拖入/载入 UTF-8 `.srt` / `.vtt` 外挂字幕（零依赖纯 TS 转 WebVTT、自动同名或语言后缀匹配与开关切换）。
+- **系统深浅主题自适应、三层极光 GPU 动效与 Jellyfin/Plex 层叠修复**：新增 `themeMode`（`system` 默认 / `dark` / `light`）双极性语义设计系统（曜石深色 + 柔雾浅色 Windows 11 Mica 风格，自动跟随系统 `prefers-color-scheme` 并同步适配浏览器扩展弹窗），升级三球极光 + 斜向光带、站点自适应顶栏底缘光丝、青紫渐变填充滑块 `--range-progress`、全卡片零重渲染光标聚光灯、分段胶囊控件与磨砂拖拽释放浮层（折叠顶栏保持 **0 活跃动画**，支持 `prefers-reduced-motion`）；同步修复 Jellyfin `video.htmlvideoplayer` 与 Plex `[class*="VideoPlayer-"]` 嵌套固定定位遮挡控件问题及抽屉面板 `flex-shrink: 0` 纵向压缩缺陷。
+- **Zero-Polling Sleep Timer, JSON Backup, Multi-Search & Dodge Margin, Local Playlists/Subtitles & System-Adaptive Dark/Light Themes**: Added a zero-polling `Mutex + Condvar` Sleep Timer (`ghost-core::sleep_timer` + tray submenu + shared-clock TopBar/Control Center controls with `pauseOnly()`), versioned JSON config/library backup export & Merge/Replace import (`ghost-core::backup`, strictly excluding secrets), default search engine switching (`bilibili`/`youtube`/`twitch`) + inline `b:`/`yt:`/`tw:` prefixes, `dodgePaddingPx` (`0–64 px`) sensitivity slider, natural-sorted multi-file local video playlists with zero-dependency `.srt → WebVTT` external subtitles, Jellyfin/Plex nested fixed-stacking fixes, and a full System/Dark/Light dual-polarity theme architecture (including the browser extension popup) with 3-orb GPU aurora, gradient-filled range sliders, site-adaptive hairline, cursor spotlights, and frosted drag-drop curtain (0 active animations on collapsed TopBar; full 16/16 layout + 22/22 interactive QA verified).
+
 ## v0.7.0 (2026-12-31)
 
 ### 亮点摘要 / Highlights
