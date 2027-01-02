@@ -5,16 +5,21 @@ import {
   type ChangeEvent,
   type DragEvent,
   type FormEvent,
-  type PointerEvent,
 } from "react";
 import {
   ArrowLeft,
   BookOpen,
+  Captions,
   ClipboardPaste,
   Film,
   Ghost,
+  ListVideo,
   Play,
+  Plus,
   Puzzle,
+  SkipBack,
+  SkipForward,
+  Trash2,
   Upload,
 } from "lucide-react";
 import {
@@ -33,11 +38,19 @@ import {
   playFromClipboard,
   subscribeAppState,
 } from "../shared/tauri";
+import { applyDocumentTheme, updateSpotlightVars } from "../shared/theme";
 import {
   DEFAULT_APP_STATE,
   type AppStateSnapshot,
   type BrowserExtensionTarget,
 } from "../shared/types";
+import {
+  isSubtitleFilename,
+  isVideoFile,
+  matchSubtitleIndex,
+  sortFilesNaturally,
+  srtToVtt,
+} from "./localPlaylist";
 import {
   buildLocalResumeKey,
   formatResumeTime,
@@ -46,10 +59,13 @@ import {
 } from "./localResume";
 import "./player.css";
 
-interface LocalMedia {
+interface LocalTrack {
+  id: string;
   url: string;
   name: string;
   resumeKey: string;
+  subtitleUrl: string | null;
+  subtitleName: string | null;
 }
 
 const PRIMARY_SITE_IDS = new Set(["bilibili", "youtube", "twitch"]);
@@ -62,21 +78,69 @@ export function PlayerApp() {
   const [installingBrowser, setInstallingBrowser] =
     useState<BrowserExtensionTarget | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [localMedia, setLocalMedia] = useState<LocalMedia | null>(null);
+  const [playlist, setPlaylist] = useState<LocalTrack[]>([]);
+  const [activeTrackIndex, setActiveTrackIndex] = useState(0);
+  const [showPlaylist, setShowPlaylist] = useState(false);
+  const [subtitlesEnabled, setSubtitlesEnabled] = useState(true);
   const [playbackRate, setPlaybackRate] = useState(1);
-  const [resumeHint, setResumeHint] = useState<string | null>(null);
+  const [localHint, setLocalHint] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const subtitleInputRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const createdBlobUrlsRef = useRef<Set<string>>(new Set());
+  const hintTimerRef = useRef<number | null>(null);
+  const dragDepthRef = useRef<number>(0);
   const lastSavedAtRef = useRef<number>(0);
   const appliedResumeKeyRef = useRef<string | null>(null);
+  const trackSeqRef = useRef<number>(0);
   const t = getMessages(state.locale);
   const siteDescriptions: Record<string, string> = {
     bilibili: t.siteDescBilibili,
     youtube: t.siteDescYoutube,
     twitch: t.siteDescTwitch,
   };
+
+  const activeTrack =
+    playlist.length > 0
+      ? (playlist[Math.min(activeTrackIndex, playlist.length - 1)] ?? null)
+      : null;
+
+  function showLocalOverlayHint(message: string) {
+    setLocalHint(message);
+    if (hintTimerRef.current !== null) {
+      window.clearTimeout(hintTimerRef.current);
+    }
+    hintTimerRef.current = window.setTimeout(() => {
+      setLocalHint(null);
+      hintTimerRef.current = null;
+    }, 2600);
+  }
+
+  function registerBlobUrl(blobUrl: string): string {
+    createdBlobUrlsRef.current.add(blobUrl);
+    return blobUrl;
+  }
+
+  function revokeBlobUrl(blobUrl: string | null) {
+    if (!blobUrl) {
+      return;
+    }
+    URL.revokeObjectURL(blobUrl);
+    createdBlobUrlsRef.current.delete(blobUrl);
+  }
+
+  function revokeAllBlobUrls() {
+    for (const url of createdBlobUrlsRef.current) {
+      URL.revokeObjectURL(url);
+    }
+    createdBlobUrlsRef.current.clear();
+  }
+
+  useEffect(() => {
+    applyDocumentTheme(state.themeMode);
+  }, [state.themeMode]);
 
   useEffect(() => {
     let active = true;
@@ -97,47 +161,217 @@ export function PlayerApp() {
   }, []);
 
   useEffect(() => {
+    const blobs = createdBlobUrlsRef.current;
     return () => {
-      if (localMedia) {
-        URL.revokeObjectURL(localMedia.url);
+      if (hintTimerRef.current !== null) {
+        window.clearTimeout(hintTimerRef.current);
+      }
+      for (const url of blobs) {
+        URL.revokeObjectURL(url);
+      }
+      blobs.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !activeTrack?.subtitleUrl) {
+      return;
+    }
+    const syncTrackMode = () => {
+      const tracks = video.textTracks;
+      for (let i = 0; i < tracks.length; i += 1) {
+        tracks[i].mode = subtitlesEnabled ? "showing" : "hidden";
       }
     };
-  }, [localMedia]);
+    syncTrackMode();
+    const timer = window.setTimeout(syncTrackMode, 120);
+    return () => window.clearTimeout(timer);
+  }, [activeTrack?.id, activeTrack?.subtitleUrl, subtitlesEnabled]);
 
-  function openLocalFile(file: File) {
-    setError(null);
-    if (localMedia) {
-      URL.revokeObjectURL(localMedia.url);
+  async function buildSubtitleBlobUrl(file: File): Promise<string> {
+    const text = await file.text();
+    const vtt = srtToVtt(text);
+    const blob = new Blob([vtt], { type: "text/vtt;charset=utf-8" });
+    return registerBlobUrl(URL.createObjectURL(blob));
+  }
+
+  async function attachSubtitleToActiveTrack(file: File) {
+    if (!activeTrack) {
+      return;
     }
-    const blobUrl = URL.createObjectURL(file);
-    const resumeKey = buildLocalResumeKey(file);
+    try {
+      const nextSubUrl = await buildSubtitleBlobUrl(file);
+      const targetId = activeTrack.id;
+      setPlaylist((prev) =>
+        prev.map((track) => {
+          if (track.id !== targetId) {
+            return track;
+          }
+          revokeBlobUrl(track.subtitleUrl);
+          return {
+            ...track,
+            subtitleUrl: nextSubUrl,
+            subtitleName: file.name,
+          };
+        }),
+      );
+      setSubtitlesEnabled(true);
+      showLocalOverlayHint(t.localSubtitleLoaded(file.name));
+    } catch {
+      showLocalOverlayHint(t.localSubtitleLoadFailed);
+    }
+  }
+
+  async function ingestLocalFiles(fileList: FileList | File[], append: boolean) {
+    const files = Array.from(fileList);
+    if (files.length === 0) {
+      return;
+    }
+    const videoFiles = sortFilesNaturally(files.filter((file) => isVideoFile(file)));
+    const subtitleFiles = sortFilesNaturally(
+      files.filter((file) => isSubtitleFilename(file.name)),
+    );
+
+    if (videoFiles.length === 0 && subtitleFiles.length > 0 && activeTrack) {
+      await attachSubtitleToActiveTrack(subtitleFiles[0]);
+      return;
+    }
+
+    if (videoFiles.length === 0) {
+      setError(t.localNoPlayableDrop);
+      return;
+    }
+
+    setError(null);
+    const subtitleUrlByIndex = new Map<number, string>();
+    const newTracks: LocalTrack[] = [];
+
+    for (const videoFile of videoFiles) {
+      const matchedSubIdx = matchSubtitleIndex(
+        videoFile.name,
+        subtitleFiles,
+        videoFiles.length,
+      );
+      let subtitleUrl: string | null = null;
+      let subtitleName: string | null = null;
+      if (matchedSubIdx !== -1) {
+        const subFile = subtitleFiles[matchedSubIdx];
+        let cached = subtitleUrlByIndex.get(matchedSubIdx);
+        if (!cached) {
+          try {
+            cached = await buildSubtitleBlobUrl(subFile);
+            subtitleUrlByIndex.set(matchedSubIdx, cached);
+          } catch {
+            cached = undefined;
+          }
+        }
+        if (cached) {
+          subtitleUrl = cached;
+          subtitleName = subFile.name;
+        }
+      }
+
+      trackSeqRef.current += 1;
+      newTracks.push({
+        id: `local-${trackSeqRef.current}`,
+        url: registerBlobUrl(URL.createObjectURL(videoFile)),
+        name: videoFile.name,
+        resumeKey: buildLocalResumeKey(videoFile),
+        subtitleUrl,
+        subtitleName,
+      });
+    }
+
+    if (append && playlist.length > 0) {
+      setPlaylist((prev) => [...prev, ...newTracks]);
+      if (newTracks.some((track) => track.subtitleUrl)) {
+        setSubtitlesEnabled(true);
+      }
+      return;
+    }
+
+    for (const old of playlist) {
+      revokeBlobUrl(old.url);
+      revokeBlobUrl(old.subtitleUrl);
+    }
     appliedResumeKeyRef.current = null;
     lastSavedAtRef.current = 0;
-    setResumeHint(null);
-    setLocalMedia({ url: blobUrl, name: file.name, resumeKey });
+    setLocalHint(null);
     setPlaybackRate(1);
+    setSubtitlesEnabled(true);
+    setShowPlaylist(false);
+    setActiveTrackIndex(0);
+    setPlaylist(newTracks);
+  }
+
+  function selectTrack(index: number) {
+    if (index < 0 || index >= playlist.length || index === activeTrackIndex) {
+      return;
+    }
+    persistLocalProgress(true);
+    appliedResumeKeyRef.current = null;
+    lastSavedAtRef.current = 0;
+    setLocalHint(null);
+    setActiveTrackIndex(index);
+  }
+
+  function removeTrack(index: number) {
+    const target = playlist[index];
+    if (!target) {
+      return;
+    }
+    if (index === activeTrackIndex) {
+      persistLocalProgress(true);
+      appliedResumeKeyRef.current = null;
+    }
+    revokeBlobUrl(target.url);
+    revokeBlobUrl(target.subtitleUrl);
+    const remaining = playlist.filter((_, i) => i !== index);
+    setPlaylist(remaining);
+    if (remaining.length === 0) {
+      setShowPlaylist(false);
+      setActiveTrackIndex(0);
+    } else if (index < activeTrackIndex) {
+      setActiveTrackIndex((prev) => Math.max(0, prev - 1));
+    } else if (activeTrackIndex >= remaining.length) {
+      setActiveTrackIndex(remaining.length - 1);
+    }
+  }
+
+  function exitLocalPlayer() {
+    persistLocalProgress(true);
+    revokeAllBlobUrls();
+    setPlaylist([]);
+    setActiveTrackIndex(0);
+    setShowPlaylist(false);
+    setLocalHint(null);
   }
 
   function handleLocalLoadedMetadata() {
     const video = videoRef.current;
-    if (!video || !localMedia || appliedResumeKeyRef.current === localMedia.resumeKey) {
+    if (
+      !video ||
+      !activeTrack ||
+      appliedResumeKeyRef.current === activeTrack.resumeKey
+    ) {
       return;
     }
-    appliedResumeKeyRef.current = localMedia.resumeKey;
-    const savedTime = loadLocalResumeTime(localMedia.resumeKey);
+    appliedResumeKeyRef.current = activeTrack.resumeKey;
+    video.playbackRate = playbackRate;
+    const savedTime = loadLocalResumeTime(activeTrack.resumeKey);
     if (savedTime === null) {
       return;
     }
     if (Number.isFinite(video.duration) && savedTime < video.duration - 3) {
       video.currentTime = savedTime;
-      setResumeHint(`${t.resumePrefix} ${formatResumeTime(savedTime)}`);
-      window.setTimeout(() => setResumeHint(null), 2600);
+      showLocalOverlayHint(`${t.resumePrefix} ${formatResumeTime(savedTime)}`);
     }
   }
 
   function persistLocalProgress(force: boolean) {
     const video = videoRef.current;
-    if (!video || !localMedia) {
+    if (!video || !activeTrack) {
       return;
     }
     const now = Date.now();
@@ -145,23 +379,46 @@ export function PlayerApp() {
       return;
     }
     lastSavedAtRef.current = now;
-    saveLocalResumeTime(localMedia.resumeKey, video.currentTime, video.duration);
+    saveLocalResumeTime(activeTrack.resumeKey, video.currentTime, video.duration);
   }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (file) {
-      openLocalFile(file);
+    const files = event.target.files;
+    if (files && files.length > 0) {
+      void ingestLocalFiles(files, playlist.length > 0);
     }
     event.target.value = "";
   }
 
+  function handleSubtitleChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (file) {
+      void attachSubtitleToActiveTrack(file);
+    }
+    event.target.value = "";
+  }
+
+  function handleDragEnter(event: DragEvent) {
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setDragging(true);
+  }
+
+  function handleDragLeave(event: DragEvent) {
+    event.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setDragging(false);
+    }
+  }
+
   function handleDrop(event: DragEvent) {
     event.preventDefault();
+    dragDepthRef.current = 0;
     setDragging(false);
-    const file = event.dataTransfer.files?.[0];
-    if (file) {
-      openLocalFile(file);
+    const files = event.dataTransfer.files;
+    if (files && files.length > 0) {
+      void ingestLocalFiles(files, playlist.length > 0);
     }
   }
 
@@ -169,7 +426,7 @@ export function PlayerApp() {
     event.preventDefault();
     setError(null);
     try {
-      const resolved = resolveNavigationInput(input);
+      const resolved = resolveNavigationInput(input, state.searchEngine);
       if (resolved.isLocalStage) {
         return;
       }
@@ -203,13 +460,6 @@ export function PlayerApp() {
     }
   }
 
-  function handleCardPointerMove(event: PointerEvent<HTMLButtonElement>) {
-    const el = event.currentTarget;
-    const rect = el.getBoundingClientRect();
-    el.style.setProperty("--mx", `${Math.round(event.clientX - rect.left)}px`);
-    el.style.setProperty("--my", `${Math.round(event.clientY - rect.top)}px`);
-  }
-
   function cycleSpeed() {
     const next = nextPlaybackRate(playbackRate);
     setPlaybackRate(next);
@@ -218,46 +468,195 @@ export function PlayerApp() {
     }
   }
 
-  if (localMedia) {
+  if (activeTrack) {
+    const hasQueue = playlist.length > 1;
     return (
       <div
-        className="local-player-shell"
+        className={`local-player-shell ${showPlaylist ? "playlist-open" : ""}`}
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
       >
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="video/*,.mkv,.mp4,.webm,.mov,.srt,.vtt"
+          hidden
+          onChange={handleFileChange}
+        />
+        <input
+          ref={subtitleInputRef}
+          type="file"
+          accept=".srt,.vtt"
+          hidden
+          onChange={handleSubtitleChange}
+        />
         <video
+          key={activeTrack.id}
           ref={videoRef}
           className="local-video"
           data-ghosttv-local="true"
-          src={localMedia.url}
+          src={activeTrack.url}
           controls
           autoPlay
           onLoadedMetadata={handleLocalLoadedMetadata}
           onRateChange={(e) => setPlaybackRate(e.currentTarget.playbackRate)}
           onTimeUpdate={() => persistLocalProgress(false)}
           onPause={() => persistLocalProgress(true)}
-          onEnded={() => persistLocalProgress(true)}
-        />
+          onEnded={() => {
+            persistLocalProgress(true);
+            if (activeTrackIndex + 1 < playlist.length) {
+              selectTrack(activeTrackIndex + 1);
+            }
+          }}
+        >
+          {activeTrack.subtitleUrl && (
+            <track
+              key={activeTrack.subtitleUrl}
+              kind="subtitles"
+              label={activeTrack.subtitleName ?? t.localSubtitleBtn}
+              src={activeTrack.subtitleUrl}
+              default
+            />
+          )}
+        </video>
         <div className="local-overlay">
           <div className="local-top">
-            <button
-              type="button"
-              className="local-btn"
-              onClick={() => {
-                persistLocalProgress(true);
-                setLocalMedia(null);
-              }}
-            >
-              <ArrowLeft size={13} />
-              {t.back}
-            </button>
-            <span className="local-filename" title={localMedia.name}>
-              {resumeHint ? `${localMedia.name} · ${resumeHint}` : localMedia.name}
+            <div className="local-top-group">
+              <button
+                type="button"
+                className="local-btn"
+                onClick={exitLocalPlayer}
+              >
+                <ArrowLeft size={13} />
+                {t.back}
+              </button>
+              {hasQueue && (
+                <>
+                  <button
+                    type="button"
+                    className="local-btn icon-only"
+                    title={t.localPrevBtn}
+                    disabled={activeTrackIndex <= 0}
+                    onClick={() => selectTrack(activeTrackIndex - 1)}
+                  >
+                    <SkipBack size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="local-btn icon-only"
+                    title={t.localNextBtn}
+                    disabled={activeTrackIndex >= playlist.length - 1}
+                    onClick={() => selectTrack(activeTrackIndex + 1)}
+                  >
+                    <SkipForward size={12} />
+                  </button>
+                </>
+              )}
+            </div>
+
+            <span className="local-filename" title={activeTrack.name}>
+              {localHint ? `${activeTrack.name} · ${localHint}` : activeTrack.name}
             </span>
-            <button type="button" className="local-btn" onClick={cycleSpeed}>
-              {formatPlaybackRate(playbackRate)}
-            </button>
+
+            <div className="local-top-group">
+              <button
+                type="button"
+                className={`local-btn ${activeTrack.subtitleUrl && subtitlesEnabled ? "active" : ""}`}
+                title={
+                  activeTrack.subtitleUrl
+                    ? `${activeTrack.subtitleName ?? t.localSubtitleBtn} (${subtitlesEnabled ? t.localSubtitleOn : t.localSubtitleOff})`
+                    : t.localSubtitleBtn
+                }
+                onClick={() => {
+                  if (activeTrack.subtitleUrl) {
+                    setSubtitlesEnabled((prev) => !prev);
+                  } else {
+                    subtitleInputRef.current?.click();
+                  }
+                }}
+              >
+                <Captions size={12} />
+                {activeTrack.subtitleUrl
+                  ? subtitlesEnabled
+                    ? t.localSubtitleOn
+                    : t.localSubtitleOff
+                  : t.localSubtitleBtn}
+              </button>
+              <button
+                type="button"
+                className={`local-btn ${showPlaylist ? "active" : ""}`}
+                title={t.localPlaylistBtn}
+                onClick={() => setShowPlaylist((prev) => !prev)}
+              >
+                <ListVideo size={12} />
+                <span>
+                  {activeTrackIndex + 1}/{playlist.length}
+                </span>
+              </button>
+              <button type="button" className="local-btn" onClick={cycleSpeed}>
+                {formatPlaybackRate(playbackRate)}
+              </button>
+            </div>
           </div>
+
+          {showPlaylist && (
+            <aside className="local-playlist-drawer" aria-label={t.localPlaylistBtn}>
+              <div className="local-playlist-header">
+                <span>
+                  {t.localPlaylistBtn} ({playlist.length})
+                </span>
+                <div className="local-top-group">
+                  <button
+                    type="button"
+                    className="local-btn"
+                    onClick={() => subtitleInputRef.current?.click()}
+                  >
+                    <Captions size={11} />
+                    {t.localSubtitleBtn}
+                  </button>
+                  <button
+                    type="button"
+                    className="local-btn"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Plus size={11} />
+                    {t.localAddFilesBtn}
+                  </button>
+                </div>
+              </div>
+              <ul className="local-playlist-list">
+                {playlist.map((track, idx) => (
+                  <li
+                    key={track.id}
+                    className={`local-playlist-item ${idx === activeTrackIndex ? "active" : ""}`}
+                  >
+                    <button
+                      type="button"
+                      className="local-playlist-play"
+                      onClick={() => selectTrack(idx)}
+                    >
+                      <span className="local-playlist-idx">{idx + 1}.</span>
+                      <span className="local-playlist-name" title={track.name}>
+                        {track.name}
+                      </span>
+                      {track.subtitleName && (
+                        <span className="local-sub-tag">CC</span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="local-playlist-remove"
+                      title={t.localRemoveTrackTitle}
+                      onClick={() => removeTrack(idx)}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          )}
         </div>
       </div>
     );
@@ -280,21 +679,33 @@ export function PlayerApp() {
   return (
     <div
       className={`stage-root ${dragging ? "dragging" : ""}`}
+      onDragEnter={handleDragEnter}
       onDragOver={(e) => {
         e.preventDefault();
-        setDragging(true);
       }}
-      onDragLeave={() => setDragging(false)}
+      onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
       <div className="ambient-bg" aria-hidden="true">
         <span className="ambient-orb orb-cyan" />
         <span className="ambient-orb orb-violet" />
+        <span className="ambient-orb orb-prism" />
+        <span className="ambient-sheen" />
       </div>
+      {dragging && (
+        <div className="drop-curtain" aria-live="polite">
+          <div className="drop-curtain-card">
+            <Upload size={22} />
+            <div className="drop-curtain-title">{t.localDropHintTitle}</div>
+            <div className="drop-curtain-sub">{t.localDropHintSub}</div>
+          </div>
+        </div>
+      )}
       <input
         ref={fileInputRef}
         type="file"
-        accept="video/*,.mkv,.mp4,.webm,.mov"
+        multiple
+        accept="video/*,.mkv,.mp4,.webm,.mov,.srt,.vtt"
         hidden
         onChange={handleFileChange}
       />
@@ -389,7 +800,7 @@ export function PlayerApp() {
             type="button"
             key={adapter.id}
             className="site-card"
-            onPointerMove={handleCardPointerMove}
+            onPointerMove={updateSpotlightVars}
             onClick={() => void navigateStage(adapter.homeUrl)}
           >
             <div
@@ -410,7 +821,7 @@ export function PlayerApp() {
         <button
           type="button"
           className="site-card"
-          onPointerMove={handleCardPointerMove}
+          onPointerMove={updateSpotlightVars}
           onClick={() => fileInputRef.current?.click()}
         >
           <div className="site-badge" style={{ backgroundColor: "#0ea5e9" }}>
