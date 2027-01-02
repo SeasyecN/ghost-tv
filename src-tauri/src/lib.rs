@@ -7,6 +7,7 @@ mod i18n;
 mod navigation;
 mod overlay;
 mod protocol;
+mod sleep_timer;
 #[cfg(windows)]
 mod stage_filter;
 mod state;
@@ -26,6 +27,7 @@ use crate::overlay::webview_memory::set_memory_usage_low;
 #[cfg(windows)]
 use crate::overlay::webview_memory::WEBVIEW2_BROWSER_ARGS;
 use crate::overlay::{OverlayControl, OverlayEngine};
+use crate::sleep_timer::SleepTimerController;
 use crate::state::{
     AppState, RequestDeduper, RuntimeState, SlotSuspendState, CHROME_WEBVIEW_LABEL,
     MAIN_WINDOW_LABEL, STAGE_WEBVIEW_LABEL,
@@ -195,6 +197,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             handoff_port_conflict,
         }),
         overlay,
+        sleep_timer: SleepTimerController::start(app.handle().clone()),
         handoff_auth,
         snapping: AtomicBool::new(false),
         geometry_seq: AtomicU64::new(0),
@@ -279,6 +282,9 @@ pub fn run() {
             commands::clear_history,
             commands::check_for_updates,
             commands::open_release_page,
+            commands::set_sleep_timer,
+            commands::export_config_backup,
+            commands::import_config_backup,
             commands::quit_app,
         ])
         .run(tauri::generate_context!())

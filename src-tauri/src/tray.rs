@@ -1,12 +1,14 @@
 use crate::hotkeys::HotkeyAction;
 use crate::i18n::tray_labels;
 use crate::navigation::handle_hotkey;
+use crate::sleep_timer::apply_sleep_timer;
 use crate::window_ops::{
     apply_opacity, apply_window_size_preset, cycle_window_monitor, reset_window_position,
     show_main_window, toggle_boss_visibility,
 };
 use ghost_core::config::Locale;
 use ghost_core::layout::WindowSizePreset;
+use ghost_core::sleep_timer::SleepTimerAction;
 use tauri::menu::{MenuBuilder, MenuItem, MenuItemBuilder, Submenu, SubmenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
@@ -28,6 +30,11 @@ pub(crate) struct TrayMenuHandles {
     size_large: MenuItem<Wry>,
     size_xlarge: MenuItem<Wry>,
     opacity_submenu: Submenu<Wry>,
+    sleep_submenu: Submenu<Wry>,
+    sleep_off: MenuItem<Wry>,
+    sleep_15: MenuItem<Wry>,
+    sleep_30: MenuItem<Wry>,
+    sleep_60: MenuItem<Wry>,
     cycle_corner: MenuItem<Wry>,
     next_monitor: MenuItem<Wry>,
     reset_pos: MenuItem<Wry>,
@@ -56,6 +63,11 @@ pub(crate) fn update_tray_locale(app: &AppHandle, locale: Locale) {
     let _ = handles.size_large.set_text(labels.size_large);
     let _ = handles.size_xlarge.set_text(labels.size_xlarge);
     let _ = handles.opacity_submenu.set_text(labels.opacity_menu);
+    let _ = handles.sleep_submenu.set_text(labels.sleep_menu);
+    let _ = handles.sleep_off.set_text(labels.sleep_off);
+    let _ = handles.sleep_15.set_text(labels.sleep_15);
+    let _ = handles.sleep_30.set_text(labels.sleep_30);
+    let _ = handles.sleep_60.set_text(labels.sleep_60);
     let _ = handles.cycle_corner.set_text(labels.cycle_corner);
     let _ = handles.next_monitor.set_text(labels.next_monitor);
     let _ = handles.reset_pos.set_text(labels.reset_pos);
@@ -103,6 +115,14 @@ pub(crate) fn setup_tray(app: &tauri::App, locale: Locale) -> tauri::Result<()> 
         .items(&[&opacity_50, &opacity_75, &opacity_92, &opacity_100])
         .build()?;
 
+    let sleep_off = MenuItemBuilder::with_id("sleep_off", labels.sleep_off).build(app)?;
+    let sleep_15 = MenuItemBuilder::with_id("sleep_15", labels.sleep_15).build(app)?;
+    let sleep_30 = MenuItemBuilder::with_id("sleep_30", labels.sleep_30).build(app)?;
+    let sleep_60 = MenuItemBuilder::with_id("sleep_60", labels.sleep_60).build(app)?;
+    let sleep_submenu = SubmenuBuilder::new(app, labels.sleep_menu)
+        .items(&[&sleep_off, &sleep_15, &sleep_30, &sleep_60])
+        .build()?;
+
     let cycle_corner = MenuItemBuilder::with_id("cycle_corner", labels.cycle_corner).build(app)?;
     let next_monitor = MenuItemBuilder::with_id("next_monitor", labels.next_monitor).build(app)?;
     let reset_pos = MenuItemBuilder::with_id("reset_pos", labels.reset_pos).build(app)?;
@@ -111,7 +131,12 @@ pub(crate) fn setup_tray(app: &tauri::App, locale: Locale) -> tauri::Result<()> 
     let menu = MenuBuilder::new(app)
         .items(&[&toggle_show, &toggle_ghost, &toggle_pure])
         .separator()
-        .items(&[&playback_submenu, &size_submenu, &opacity_submenu])
+        .items(&[
+            &playback_submenu,
+            &size_submenu,
+            &opacity_submenu,
+            &sleep_submenu,
+        ])
         .separator()
         .items(&[&cycle_corner, &next_monitor, &reset_pos])
         .separator()
@@ -147,6 +172,18 @@ pub(crate) fn setup_tray(app: &tauri::App, locale: Locale) -> tauri::Result<()> 
             "opacity_75" => apply_opacity(app, 0.75),
             "opacity_92" => apply_opacity(app, 0.92),
             "opacity_100" => apply_opacity(app, 1.00),
+            "sleep_off" => {
+                let _ = apply_sleep_timer(app, Some(0), None, true);
+            }
+            "sleep_15" => {
+                let _ = apply_sleep_timer(app, Some(15), Some(SleepTimerAction::PauseAndHide), true);
+            }
+            "sleep_30" => {
+                let _ = apply_sleep_timer(app, Some(30), Some(SleepTimerAction::PauseAndHide), true);
+            }
+            "sleep_60" => {
+                let _ = apply_sleep_timer(app, Some(60), Some(SleepTimerAction::PauseAndHide), true);
+            }
             "cycle_corner" => handle_hotkey(app, HotkeyAction::CycleCorner),
             "next_monitor" => cycle_window_monitor(app),
             "reset_pos" => reset_window_position(app),
@@ -186,6 +223,11 @@ pub(crate) fn setup_tray(app: &tauri::App, locale: Locale) -> tauri::Result<()> 
         size_large,
         size_xlarge,
         opacity_submenu,
+        sleep_submenu,
+        sleep_off,
+        sleep_15,
+        sleep_30,
+        sleep_60,
         cycle_corner,
         next_monitor,
         reset_pos,

@@ -1,8 +1,10 @@
 use crate::handoff::HandoffAuth;
 use crate::i18n;
 use crate::overlay::{OverlayControl, OverlayEngine};
-use ghost_core::config::{GhostConfig, HotkeyMap, Locale};
+use crate::sleep_timer::SleepTimerController;
+use ghost_core::config::{GhostConfig, HotkeyMap, Locale, SearchEngine, ThemeMode};
 use ghost_core::library::LibraryItem;
+use ghost_core::sleep_timer::SleepTimerAction;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -32,10 +34,13 @@ pub struct AppStateSnapshot {
     pub remember_click_through: bool,
     pub autostart: bool,
     pub locale: Locale,
+    pub theme_mode: ThemeMode,
+    pub search_engine: SearchEngine,
     pub restore_game_focus: bool,
     pub pure_mode: bool,
     pub memory_saver: bool,
     pub cursor_dodge: bool,
+    pub dodge_padding_px: i32,
     pub edge_snap: bool,
     pub minimize_to_tray: bool,
     pub boss_pause_media: bool,
@@ -43,10 +48,20 @@ pub struct AppStateSnapshot {
     pub visible: bool,
     pub opacity: f64,
     pub dodge_opacity: f64,
+    pub sleep_timer_ends_at_ms: Option<u64>,
+    pub sleep_timer_action: SleepTimerAction,
     pub hotkeys: HotkeyMap,
     pub hotkey_warnings: Vec<String>,
     /// True when `127.0.0.1:17892` could not be bound on startup.
     pub handoff_port_conflict: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportBackupResult {
+    pub snapshot: AppStateSnapshot,
+    pub favorites_count: usize,
+    pub history_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -74,10 +89,13 @@ pub struct MonitorInfo {
 pub struct SettingsPatch {
     pub opacity: Option<f64>,
     pub dodge_opacity: Option<f64>,
+    pub dodge_padding_px: Option<i32>,
     pub cursor_dodge: Option<bool>,
     pub restore_game_focus: Option<bool>,
     pub remember_click_through: Option<bool>,
     pub locale: Option<Locale>,
+    pub theme_mode: Option<ThemeMode>,
+    pub search_engine: Option<SearchEngine>,
     pub pure_mode: Option<bool>,
     pub memory_saver: Option<bool>,
     pub edge_snap: Option<bool>,
@@ -211,6 +229,7 @@ impl RuntimeState {
 pub(crate) struct AppState {
     pub(crate) runtime: Mutex<RuntimeState>,
     pub(crate) overlay: OverlayEngine,
+    pub(crate) sleep_timer: SleepTimerController,
     pub(crate) handoff_auth: HandoffAuth,
     pub(crate) snapping: AtomicBool,
     pub(crate) geometry_seq: AtomicU64,
@@ -219,6 +238,7 @@ pub(crate) struct AppState {
 
 impl AppState {
     pub(crate) fn snapshot(&self) -> AppStateSnapshot {
+        let (sleep_timer_ends_at_ms, sleep_timer_action) = self.sleep_timer.status();
         let rt = self.runtime.lock().expect("runtime lock");
         AppStateSnapshot {
             app_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -231,10 +251,13 @@ impl AppState {
             remember_click_through: rt.config.remember_click_through,
             autostart: rt.autostart,
             locale: rt.config.locale,
+            theme_mode: rt.config.theme_mode,
+            search_engine: rt.config.search_engine,
             restore_game_focus: rt.config.restore_game_focus,
             pure_mode: rt.config.pure_mode,
             memory_saver: rt.config.memory_saver,
             cursor_dodge: rt.config.cursor_dodge,
+            dodge_padding_px: rt.config.dodge_padding_px,
             edge_snap: rt.config.edge_snap,
             minimize_to_tray: rt.config.minimize_to_tray,
             boss_pause_media: rt.config.boss_pause_media,
@@ -242,6 +265,8 @@ impl AppState {
             visible: rt.visible,
             opacity: rt.config.opacity,
             dodge_opacity: rt.config.dodge_opacity,
+            sleep_timer_ends_at_ms,
+            sleep_timer_action,
             hotkeys: rt.config.hotkeys.clone(),
             hotkey_warnings: rt.hotkey_warnings.clone(),
             handoff_port_conflict: rt.handoff_port_conflict,

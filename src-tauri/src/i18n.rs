@@ -21,6 +21,11 @@ pub(crate) struct TrayLabels {
     pub(crate) size_large: &'static str,
     pub(crate) size_xlarge: &'static str,
     pub(crate) opacity_menu: &'static str,
+    pub(crate) sleep_menu: &'static str,
+    pub(crate) sleep_off: &'static str,
+    pub(crate) sleep_15: &'static str,
+    pub(crate) sleep_30: &'static str,
+    pub(crate) sleep_60: &'static str,
     pub(crate) cycle_corner: &'static str,
     pub(crate) next_monitor: &'static str,
     pub(crate) reset_pos: &'static str,
@@ -47,6 +52,11 @@ pub(crate) fn tray_labels(locale: Locale) -> TrayLabels {
             size_large: "中大 (720×445)",
             size_xlarge: "宽屏 (960×580)",
             opacity_menu: "透明度",
+            sleep_menu: "睡眠定时",
+            sleep_off: "取消定时",
+            sleep_15: "15 分钟后暂停隐身",
+            sleep_30: "30 分钟后暂停隐身",
+            sleep_60: "60 分钟后暂停隐身",
             cycle_corner: "切换四角位置",
             next_monitor: "移至下一块屏幕",
             reset_pos: "重置窗口位置与尺寸",
@@ -70,6 +80,11 @@ pub(crate) fn tray_labels(locale: Locale) -> TrayLabels {
             size_large: "Large (720×445)",
             size_xlarge: "Cinema (960×580)",
             opacity_menu: "Opacity",
+            sleep_menu: "Sleep Timer",
+            sleep_off: "Cancel Timer",
+            sleep_15: "15 min (Pause & Hide)",
+            sleep_30: "30 min (Pause & Hide)",
+            sleep_60: "60 min (Pause & Hide)",
             cycle_corner: "Cycle Corner Position",
             next_monitor: "Move to Next Display",
             reset_pos: "Reset Window Position & Size",
@@ -383,6 +398,71 @@ pub(crate) fn err_favorite_missing(locale: Locale) -> &'static str {
     }
 }
 
+pub(crate) fn toast_sleep_timer_set(locale: Locale, minutes: u32) -> String {
+    match locale {
+        Locale::ZhCn => format!("睡眠定时：{minutes} 分钟"),
+        Locale::EnUs => format!("Sleep timer: {minutes}m"),
+    }
+}
+
+pub(crate) fn toast_sleep_timer_cancelled(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "已取消睡眠定时",
+        Locale::EnUs => "Sleep timer cancelled",
+    }
+}
+
+pub(crate) fn toast_sleep_timer_paused(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "睡眠定时已到，已暂停播放",
+        Locale::EnUs => "Sleep timer ended · Paused",
+    }
+}
+
+pub(crate) fn err_invalid_sleep_minutes(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "睡眠定时范围需在 1–480 分钟之间。",
+        Locale::EnUs => "Sleep timer duration must be between 1 and 480 minutes.",
+    }
+}
+
+pub(crate) fn err_backup_empty(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "备份文件内容为空。",
+        Locale::EnUs => "Backup file is empty.",
+    }
+}
+
+pub(crate) fn err_backup_too_large(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "备份文件过大（上限 256 KB）。",
+        Locale::EnUs => "Backup file is too large (256 KB max).",
+    }
+}
+
+pub(crate) fn err_backup_invalid_json(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "无法解析备份 JSON，请确认文件未损坏。",
+        Locale::EnUs => "Unable to parse backup JSON. Check that the file is valid.",
+    }
+}
+
+pub(crate) fn err_backup_invalid_format(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => "不是有效的 GhostTV 配置备份文件。",
+        Locale::EnUs => "This file is not a valid GhostTV config backup.",
+    }
+}
+
+pub(crate) fn err_backup_unsupported_version(locale: Locale, version: u32) -> String {
+    match locale {
+        Locale::ZhCn => format!("不支持的备份格式版本（v{version}），请升级 GhostTV 后重试。"),
+        Locale::EnUs => {
+            format!("Unsupported backup schema version (v{version}). Please update GhostTV.")
+        }
+    }
+}
+
 pub(crate) fn err_autostart(locale: Locale, msg: &str) -> String {
     if locale == Locale::ZhCn {
         return msg.to_string();
@@ -422,6 +502,10 @@ mod tests {
         assert_ne!(zh.playback_menu, en.playback_menu);
         assert_ne!(zh.size_menu, en.size_menu);
         assert_ne!(zh.opacity_menu, en.opacity_menu);
+        assert_ne!(zh.sleep_menu, en.sleep_menu);
+        assert!(toast_sleep_timer_set(Locale::ZhCn, 30).contains("30"));
+        assert!(toast_sleep_timer_set(Locale::EnUs, 30).contains("30m"));
+        assert!(err_backup_unsupported_version(Locale::EnUs, 2).contains("v2"));
         assert!(!zh.quit.is_empty() && !en.quit.is_empty());
         assert!(!err_empty_favorite_title(Locale::ZhCn).is_empty());
         assert!(!err_favorite_missing(Locale::EnUs).is_empty());

@@ -8,9 +8,10 @@ use crate::navigation::{
     sync_stage_memory_saver, sync_stage_pure_mode,
 };
 use crate::overlay::webview_memory::set_memory_usage_low;
+use crate::sleep_timer::apply_sleep_timer;
 use crate::state::{
-    emit_state, locale_of, run_on_main_sync, AppState, AppStateSnapshot, MonitorInfo, PairingInfo,
-    SettingsPatch, MAIN_WINDOW_LABEL, STAGE_WEBVIEW_LABEL,
+    emit_state, locale_of, run_on_main_sync, AppState, AppStateSnapshot, ImportBackupResult,
+    MonitorInfo, PairingInfo, SettingsPatch, MAIN_WINDOW_LABEL, STAGE_WEBVIEW_LABEL,
 };
 use crate::tray::update_tray_locale;
 use crate::updater;
@@ -18,8 +19,12 @@ use crate::window_ops::{
     apply_click_through, apply_window_size_preset, cycle_window_corner, hide_main_window,
     list_monitors, move_window_to_monitor, reset_window_position, sync_dual_webview_layout,
 };
+use ghost_core::backup::{
+    apply_imported_config, export_backup_json, parse_backup_json, BackupError, ImportMode,
+};
 use ghost_core::config::HotkeyMap;
 use ghost_core::layout::WindowSizePreset;
+use ghost_core::sleep_timer::SleepTimerAction;
 use ghost_core::updater::UpdateCheckInfo;
 use ghost_core::library::{
     clear_history as clear_history_items, pin_favorite as pin_favorite_item,
@@ -76,6 +81,9 @@ pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot
         if let Some(v) = patch.dodge_opacity {
             rt.config.dodge_opacity = v;
         }
+        if let Some(v) = patch.dodge_padding_px {
+            rt.config.dodge_padding_px = v;
+        }
         if let Some(v) = patch.cursor_dodge {
             rt.config.cursor_dodge = v;
         }
@@ -90,6 +98,12 @@ pub fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppStateSnapshot
         }
         if let Some(v) = patch.locale {
             rt.config.locale = v;
+        }
+        if let Some(v) = patch.theme_mode {
+            rt.config.theme_mode = v;
+        }
+        if let Some(v) = patch.search_engine {
+            rt.config.search_engine = v;
         }
         if let Some(v) = patch.pure_mode {
             rt.config.pure_mode = v;
@@ -414,6 +428,105 @@ pub async fn check_for_updates(app: AppHandle) -> Result<UpdateCheckInfo, String
 pub fn open_release_page(app: AppHandle, url: Option<String>) -> Result<(), String> {
     let locale = locale_of(&app);
     updater::open_trusted_release_url(url.as_deref(), locale)
+}
+
+#[tauri::command]
+pub async fn set_sleep_timer(
+    app: AppHandle,
+    minutes: Option<u32>,
+    action: Option<SleepTimerAction>,
+) -> Result<AppStateSnapshot, String> {
+    run_on_main_sync(&app, move |handle| {
+        apply_sleep_timer(handle, minutes, action, true)
+    })?
+}
+
+#[tauri::command]
+pub fn export_config_backup(app: AppHandle) -> Result<String, String> {
+    let locale = locale_of(&app);
+    let config = {
+        let state = app.state::<AppState>();
+        let rt = state.runtime.lock().expect("runtime lock");
+        rt.config.clone()
+    };
+    export_backup_json(&config, env!("CARGO_PKG_VERSION"), now_unix_secs())
+        .map_err(|_| i18n::err_backup_invalid_json(locale).to_string())
+}
+
+#[tauri::command]
+pub async fn import_config_backup(
+    app: AppHandle,
+    raw_json: String,
+    mode: Option<ImportMode>,
+) -> Result<ImportBackupResult, String> {
+    let locale = locale_of(&app);
+    let parsed = parse_backup_json(&raw_json).map_err(|err| match err {
+        BackupError::EmptyPayload => i18n::err_backup_empty(locale).to_string(),
+        BackupError::PayloadTooLarge => i18n::err_backup_too_large(locale).to_string(),
+        BackupError::InvalidJson => i18n::err_backup_invalid_json(locale).to_string(),
+        BackupError::InvalidFormat => i18n::err_backup_invalid_format(locale).to_string(),
+        BackupError::UnsupportedSchemaVersion(ver) => {
+            i18n::err_backup_unsupported_version(locale, ver)
+        }
+    })?;
+    let import_mode = mode.unwrap_or(ImportMode::Merge);
+
+    run_on_main_sync(&app, move |handle| {
+        let state = handle.state::<AppState>();
+        let (next_config, pure_changed, memory_saver_changed, locale_changed) = {
+            let rt = state.runtime.lock().expect("runtime lock");
+            let mut next = apply_imported_config(&rt.config, parsed, import_mode);
+            next.last_click_through = rt.click_through;
+            (
+                next.clone(),
+                (rt.config.pure_mode != next.pure_mode).then_some(next.pure_mode),
+                (rt.config.memory_saver != next.memory_saver).then_some(next.memory_saver),
+                (rt.config.locale != next.locale).then_some(next.locale),
+            )
+        };
+
+        let warnings = handle
+            .state::<HotkeyRegistry>()
+            .register_all(handle, &next_config.hotkeys);
+        let (favorites_count, history_count, next_pure, next_memory_saver) = {
+            let mut rt = state.runtime.lock().expect("runtime lock");
+            let favs = next_config.favorites.len();
+            let hist = next_config.history.len();
+            let pure = next_config.pure_mode;
+            let mem = next_config.memory_saver;
+            rt.config = next_config;
+            rt.hotkey_warnings = warnings;
+            (favs, hist, pure, mem)
+        };
+
+        state.sync_resource_filter_flag(next_pure, next_memory_saver);
+        if let Some(window) = handle.get_window(MAIN_WINDOW_LABEL) {
+            state
+                .overlay
+                .update_control(&window, state.overlay_control());
+        }
+        if let Some(pure_mode) = pure_changed {
+            sync_stage_pure_mode(handle, pure_mode, false);
+        }
+        if let Some(memory_saver) = memory_saver_changed {
+            if let Some(stage) = handle.get_webview(STAGE_WEBVIEW_LABEL) {
+                set_memory_usage_low(&stage, memory_saver);
+            }
+            sync_stage_memory_saver(handle, memory_saver);
+        }
+        if let Some(next_locale) = locale_changed {
+            update_tray_locale(handle, next_locale);
+            sync_stage_locale(handle, next_locale);
+        }
+
+        state.save_config();
+        emit_state(handle);
+        Ok(ImportBackupResult {
+            snapshot: state.snapshot(),
+            favorites_count,
+            history_count,
+        })
+    })?
 }
 
 #[tauri::command]

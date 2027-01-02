@@ -52,6 +52,28 @@ impl Locale {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum SearchEngine {
+    #[default]
+    #[serde(rename = "bilibili")]
+    Bilibili,
+    #[serde(rename = "youtube")]
+    YouTube,
+    #[serde(rename = "twitch")]
+    Twitch,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum ThemeMode {
+    #[default]
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "dark")]
+    Dark,
+    #[serde(rename = "light")]
+    Light,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct HotkeyMap {
@@ -162,6 +184,10 @@ pub struct GhostConfig {
     pub last_click_through: bool,
     #[serde(default)]
     pub locale: Locale,
+    #[serde(default)]
+    pub theme_mode: ThemeMode,
+    #[serde(default)]
+    pub search_engine: SearchEngine,
     pub last_url: String,
     #[serde(default)]
     pub history: Vec<LibraryItem>,
@@ -188,6 +214,8 @@ impl Default for GhostConfig {
             remember_click_through: false,
             last_click_through: false,
             locale: Locale::ZhCn,
+            theme_mode: ThemeMode::System,
+            search_engine: SearchEngine::Bilibili,
             last_url: "ghosttv://home".into(),
             history: Vec::new(),
             favorites: Vec::new(),
@@ -335,6 +363,8 @@ mod tests {
         assert!(!decoded.remember_click_through);
         assert!(!decoded.last_click_through);
         assert_eq!(decoded.locale, Locale::ZhCn);
+        assert_eq!(decoded.theme_mode, ThemeMode::System);
+        assert_eq!(decoded.search_engine, SearchEngine::Bilibili);
         assert!(decoded.history.is_empty());
         assert!(decoded.favorites.is_empty());
         assert_eq!(decoded.hotkeys.toggle_click_through, "Alt+Shift+G");
