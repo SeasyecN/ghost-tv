@@ -83,9 +83,43 @@ export function isWatchPage(rawUrl: string, adapter?: SiteAdapter): boolean {
 
 const BV_RE = /^BV[0-9A-Za-z]{8,14}$/;
 const AV_RE = /^av(\d{3,14})$/i;
+const SEARCH_PREFIX_RE = /^(b|yt|tw):\s*(.+)$/i;
 const DOMAIN_LIKE_RE = /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+([/:?#].*)?$/;
 
-export function resolveNavigationInput(rawInput: string): ResolvedNavigation {
+export type SearchEngine = "bilibili" | "youtube" | "twitch";
+
+function buildSearchNavigation(
+  query: string,
+  engine: SearchEngine,
+): ResolvedNavigation {
+  const encoded = encodeURIComponent(query);
+  switch (engine) {
+    case "youtube":
+      return {
+        url: `https://www.youtube.com/results?search_query=${encoded}`,
+        adapterId: "youtube",
+        isLocalStage: false,
+      };
+    case "twitch":
+      return {
+        url: `https://www.twitch.tv/search?term=${encoded}`,
+        adapterId: "twitch",
+        isLocalStage: false,
+      };
+    case "bilibili":
+    default:
+      return {
+        url: `https://search.bilibili.com/all?keyword=${encoded}`,
+        adapterId: "bilibili",
+        isLocalStage: false,
+      };
+  }
+}
+
+export function resolveNavigationInput(
+  rawInput: string,
+  defaultSearchEngine: SearchEngine = "bilibili",
+): ResolvedNavigation {
   const trimmed = rawInput.trim();
   if (!trimmed || trimmed === "ghosttv://home" || trimmed === "home") {
     return {
@@ -112,6 +146,17 @@ export function resolveNavigationInput(rawInput: string): ResolvedNavigation {
     };
   }
 
+  const prefixMatch = SEARCH_PREFIX_RE.exec(trimmed);
+  if (prefixMatch) {
+    const prefix = prefixMatch[1].toLowerCase();
+    const query = prefixMatch[2].trim();
+    if (query) {
+      const engine: SearchEngine =
+        prefix === "yt" ? "youtube" : prefix === "tw" ? "twitch" : "bilibili";
+      return buildSearchNavigation(query, engine);
+    }
+  }
+
   const lower = trimmed.toLowerCase();
   if (
     lower.startsWith("javascript:") ||
@@ -128,12 +173,7 @@ export function resolveNavigationInput(rawInput: string): ResolvedNavigation {
   } else if (DOMAIN_LIKE_RE.test(trimmed)) {
     candidate = `https://${trimmed}`;
   } else {
-    const encoded = encodeURIComponent(trimmed);
-    return {
-      url: `https://search.bilibili.com/all?keyword=${encoded}`,
-      adapterId: "bilibili",
-      isLocalStage: false,
-    };
+    return buildSearchNavigation(trimmed, defaultSearchEngine);
   }
 
   const parsed = new URL(candidate);

@@ -46,8 +46,7 @@ export const plexAdapter: SiteAdapter = {
     }
 
     [class*="AudioVideoFullPlayer-"],
-    [class*="FullPlayer-"],
-    [class*="VideoPlayer-"] {
+    [class*="FullPlayer-"] {
       position: fixed !important;
       inset: 0 !important;
       width: 100vw !important;
@@ -58,6 +57,11 @@ export const plexAdapter: SiteAdapter = {
       padding: 0 !important;
       z-index: 2147483600 !important;
       background: #000 !important;
+    }
+
+    [class*="VideoPlayer-"] {
+      width: 100% !important;
+      height: 100% !important;
     }
 
     [class*="VideoPlayer-"] video,

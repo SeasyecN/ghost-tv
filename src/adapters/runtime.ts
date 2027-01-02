@@ -20,6 +20,7 @@ interface GhostTvBridge {
   playPause: () => boolean;
   seek: (deltaSeconds: number) => number | null;
   seekTo: (seconds: number) => void;
+  pauseOnly: () => void;
   pauseForBoss: () => void;
   resumeFromBoss: () => void;
   adjustVolume: (delta: number) => number | null;
@@ -471,6 +472,13 @@ function initGhostTvBridge(): void {
       };
 
       attemptSeek();
+    },
+    pauseOnly() {
+      const video = findPrimaryVideo();
+      if (video && !video.paused && !video.ended) {
+        video.pause();
+      }
+      window.__GHOST_TV_BOSS_PAUSED__ = false;
     },
     pauseForBoss() {
       const video = findPrimaryVideo();

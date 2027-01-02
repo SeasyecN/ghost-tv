@@ -50,8 +50,7 @@ export const jellyfinAdapter: SiteAdapter = {
     }
 
     .videoPlayerContainer,
-    .htmlVideoPlayerContainer,
-    video.htmlvideoplayer {
+    .htmlVideoPlayerContainer {
       position: fixed !important;
       inset: 0 !important;
       width: 100vw !important;

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { douyinAdapter } from "./douyin";
 import { douyuAdapter } from "./douyu";
 import { huyaAdapter } from "./huya";
+import { jellyfinAdapter } from "./jellyfin";
 import { kickAdapter } from "./kick";
+import { plexAdapter } from "./plex";
 import {
   isAuthHost,
   isWatchPage,
@@ -95,6 +97,35 @@ describe("site adapter registry", () => {
       isLocalStage: false,
     });
 
+    expect(resolveNavigationInput("lofi beats", "youtube")).toEqual({
+      url: "https://www.youtube.com/results?search_query=lofi%20beats",
+      adapterId: "youtube",
+      isLocalStage: false,
+    });
+
+    expect(resolveNavigationInput("valorant", "twitch")).toEqual({
+      url: "https://www.twitch.tv/search?term=valorant",
+      adapterId: "twitch",
+      isLocalStage: false,
+    });
+
+    // Inline quick prefixes override default search engine.
+    expect(resolveNavigationInput("yt: elden ring", "bilibili")).toEqual({
+      url: "https://www.youtube.com/results?search_query=elden%20ring",
+      adapterId: "youtube",
+      isLocalStage: false,
+    });
+    expect(resolveNavigationInput("tw: faker", "bilibili")).toEqual({
+      url: "https://www.twitch.tv/search?term=faker",
+      adapterId: "twitch",
+      isLocalStage: false,
+    });
+    expect(resolveNavigationInput("b: 黑神话", "youtube")).toEqual({
+      url: "https://search.bilibili.com/all?keyword=%E9%BB%91%E7%A5%9E%E8%AF%9D",
+      adapterId: "bilibili",
+      isLocalStage: false,
+    });
+
     expect(resolveNavigationInput("")).toEqual({
       url: "ghosttv://home",
       adapterId: "generic",
@@ -140,5 +171,15 @@ describe("site adapter registry", () => {
     expect(douyinAdapter.danmakuToggleSelectors).toContain('[data-e2e="danmu-switch"]');
     const douyinCss = douyinAdapter.pureModeCss.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(douyinCss).toContain(".xgplayer .douyin-player");
+  });
+
+  it("avoids promoting nested video wrappers to fixed z-index on Jellyfin and Plex", () => {
+    const jellyfinCss = jellyfinAdapter.pureModeCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(jellyfinCss).not.toMatch(/video\.htmlvideoplayer\s*\{[^}]*position:\s*fixed/i);
+    expect(jellyfinCss).toContain(".videoPlayerContainer");
+
+    const plexCss = plexAdapter.pureModeCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(plexCss).not.toMatch(/\[class\*="VideoPlayer-"\]\s*\{[^}]*position:\s*fixed/i);
+    expect(plexCss).toContain('[class*="FullPlayer-"]');
   });
 });
